@@ -47,13 +47,14 @@ class Dav(user:String,password:String) {
         val builder=f.newDocumentBuilder()
         builder.setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External entities forbidden") }
         val doc=builder.parse(org.xml.sax.InputSource(java.io.StringReader(decoded)))
+        require(doc.documentElement.namespaceURI==dav&&doc.documentElement.localName=="multistatus"){"Invalid CardDAV multistatus."}
         val nodes=doc.getElementsByTagNameNS(dav,"response")
         return (0 until nodes.length).mapNotNull{i->
             val n=nodes.item(i) as Element
             val h=path(prop(n,dav,"href")?.textContent?:error("Missing resource path."))
             val props=n.getElementsByTagNameNS(dav,"propstat")
             val ok=(0 until props.length).map{props.item(it) as Element}.firstOrNull{Regex("\\b200\\b").containsMatchIn(prop(it,dav,"status")?.textContent.orEmpty())}
-            ok?.let{h to it}
+            h to requireNotNull(ok){"Incomplete CardDAV multistatus."}
         }
     }
     fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>""").filter{prop(it.second,carddav,"addressbook")!=null}.map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?:it.first)}
@@ -65,7 +66,7 @@ class Dav(user:String,password:String) {
         return p
     }
     fun list(book:String)=xml("REPORT",book,"""<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><c:address-data/></d:prop><c:filter/></c:addressbook-query>""").map{(h,p)->
-        require(h.startsWith(book)){"Out-of-book response."}
+        require(h.startsWith(book)&&h.endsWith(".vcf")){"Out-of-book response."}
         val raw=prop(p,carddav,"address-data")?.textContent?:error("Incomplete contact response.")
         val etag=prop(p,dav,"getetag")?.textContent?:error("Missing revision.")
         Cards.parse(raw,h,etag)

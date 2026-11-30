@@ -5,3 +5,10 @@
 - VPS Mesh public Radicale 3.9.2 observed running; anonymous PROPFIND 401. Isolated same-image test with no network, production mounts or real credentials: address book creation, contact/group conditional PUT, addressbook-query REPORT, group membership preserved, update, stale conditional DELETE 412, separate account denied, group DELETE retained contact. This is protocol compatibility, not authenticated production CRUD or browser/device acceptance.
 - Native Android UI uses actual GC UI Expressive source. Local build status and CI results must be evaluated independently.
 - Legacy contacts/ Android Defaults snapshot at 414e407dc2002555e2dea840ef2af1291bf0a2cf is an offline Android Contacts Provider implementation; this new Radicale client intentionally does not migrate or alter it. The previous standalone repository was absent before recreation.
+
+## Follow-up (2026-11-30)
+
+- PR #1 merged at 1e20c8d after both checks passed; strict GitHub Actions web/android checks and administrator branch protection verified. Post-merge run 46517792874 passed both jobs.
+- Initial debug APK (be27be9) installed on the connected OnePlus N200 (DE2117), package com.goreecloud.contacts.dav. Cold launch succeeded; accessibility tree contained product name, Username, Password and Connect. No credentials entered and no production contact access.
+- Export feature branch: five web tests, React build, gateway unit scope test, five Android tests and debug APK assembly passed locally. Actual headless Chromium smoke passed sign-in against synthetic fixture, create/edit, group membership/filter, cancelled and accepted fresh vCard download, stale deletion rejection, confirmed deletion, sign-out and empty browser storage. The browser fixture is not a live Radicale or production gateway test.
+- Full vCard export retains returned raw fields and group records, normalizes line endings, rejects incomplete/multi-card resources and duplicate paths. No full backup/restore claim. Import and Android document chooser end-to-end acceptance remain outstanding.
