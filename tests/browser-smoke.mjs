@@ -58,16 +58,16 @@ try{
  let next=0, autoConfirm=false;const pending=new Map();
  function cdp(method,params={}){const id=++next;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});}
  socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result);}if(m.method==='Page.javascriptDialogOpening')cdp('Page.handleJavaScriptDialog',{accept:autoConfirm}).catch(()=>{});});
- async function js(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value;}
+ async function js(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
  async function wait(expression){for(let i=0;i<100;i++){if(await js(expression))return;await pause(100);}throw Error('Timed out: '+expression);}
- const click=label=>js('(()=>{const b=[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled)throw Error("Missing or disabled button");b.click();return true})()');
+ const click=async label=>{await wait('[...document.querySelectorAll("button")].some(x=>x.textContent.trim()==='+JSON.stringify(label)+'&&!x.disabled)');return js('(()=>{const b=[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled)throw Error("Missing or disabled button");b.click();return true})()');};
  const input=(label,value)=>js('(()=>{const l=[...document.querySelectorAll("label")].find(x=>x.textContent.trim().startsWith('+JSON.stringify(label)+'));const e=l.querySelector("input,textarea");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
  const has=s=>'document.body.innerText.includes('+JSON.stringify(s)+')';
  await cdp('Page.enable');await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:download});
  await cdp('Page.navigate',{url:origin});await wait(has('Connect to your address books'));
  await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has('No matching entries.'));
  await click('New contact');await input('Name','Synthetic Contact');await input('Email addresses','fixture@example.invalid');await click('Save');await wait(has('Synthetic Contact'));assert.equal(cards.size,1);
- await click('New group');await input('Name','Synthetic Group');await js('document.querySelector("input[type=checkbox]").click()');await click('Save');await wait('!document.querySelector(".editor")');assert.equal(cards.size,2);
+ await click('New group');await input('Name','Synthetic Group');await js('document.querySelector("input[type=checkbox]").click()');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
  const group=[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.match(group.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:/);
  await click('Synthetic Group');await wait(has('Synthetic Contact'));
  await click('All contacts');await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await input('Name','Updated Contact');await click('Save');await wait(has('Updated Contact'));
@@ -76,7 +76,7 @@ try{
  let file;for(let i=0;i<100;i++){file=(await fs.readdir(download)).find(x=>x.endsWith('.vcf'));if(file)break;await pause(100);}
  assert.ok(file);const data=await fs.readFile(path.join(download,file),'utf8');assert.equal(data.match(/BEGIN:VCARD/g).length,2);assert.match(data,/Updated Contact/);assert.match(data,/X-ADDRESSBOOKSERVER-MEMBER/);
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));
- const entry=[...cards].find(([,v])=>v.raw.includes('Updated Contact'));entry[1].tag='"external-change"';await click('Delete permanently');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,2);await click('Cancel');await click('Refresh');await wait(has('Updated Contact'));await js('document.querySelector(".entry").click()');await click('Delete permanently');await wait('!document.querySelector(".editor")');assert.equal(cards.size,1);
+ const entry=[...cards].find(([,v])=>v.raw.includes('Updated Contact'));entry[1].tag='"external-change"';await click('Delete permanently');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,2);await click('Cancel');await click('Refresh');await wait(has('Updated Contact'));await js('document.querySelector(".entry").click()');await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);
  await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);
  console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, sign-out and empty storage.');
 }finally{
