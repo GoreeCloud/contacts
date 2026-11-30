@@ -50,19 +50,19 @@ try{
  const origin='http://127.0.0.1:'+server.address().port;
  child=spawn(browser,['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--user-data-dir='+path.join(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe']});
  let stderr='';child.stderr.on('data',x=>stderr+=x);
- let port;for(let i=0;i<100;i++){const m=stderr.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);if(m){port=m[1];break;}if(child.exitCode!==null)throw Error('Chromium exited: '+stderr.slice(-500));await pause(100);}
- if(!port)throw Error('Chromium DevTools startup timeout.');
- const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+ let port;for(let i=0;i<400;i++){const m=stderr.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);if(m){port=m[1];break;}try{const active=(await fs.readFile(path.join(dir,'profile','DevToolsActivePort'),'utf8')).split(/\r?\n/)[0];if(/^\d+$/.test(active)){port=active;break;}}catch(e){if(e.code!=='ENOENT')throw e;}if(child.exitCode!==null)throw Error('Chromium exited: '+stderr.slice(-500));await pause(100);}
+ if(!port)throw Error('Chromium DevTools startup timeout: '+stderr.slice(-1200));
+ let pages;for(let i=0;i<100;i++){try{pages=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)})).json();if(pages.some(x=>x.type==='page'))break;}catch{}await pause(100);}if(!pages?.some(x=>x.type==='page'))throw Error('No DevTools page available.');
  socket=new WebSocket(pages.find(x=>x.type==='page').webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true})});
  let next=0, autoConfirm=false;const pending=new Map();
  function cdp(method,params={}){const id=++next;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});}
  socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result);}if(m.method==='Page.javascriptDialogOpening')cdp('Page.handleJavaScriptDialog',{accept:autoConfirm}).catch(()=>{});});
  async function js(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
- async function wait(expression){for(let i=0;i<100;i++){if(await js(expression))return;await pause(100);}throw Error('Timed out: '+expression);}
+ async function wait(expression){for(let i=0;i<100;i++){try{if(await js(expression))return;}catch(e){if(!/Execution context was destroyed|Cannot find context/i.test(e.message))throw e;}await pause(100);}throw Error('Timed out: '+expression);}
  const click=async label=>{await wait('[...document.querySelectorAll("button")].some(x=>x.textContent.trim()==='+JSON.stringify(label)+'&&!x.disabled)');return js('(()=>{const b=[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled)throw Error("Missing or disabled button");b.click();return true})()');};
  const input=(label,value)=>js('(()=>{const l=[...document.querySelectorAll("label")].find(x=>x.textContent.trim().startsWith('+JSON.stringify(label)+'));const e=l.querySelector("input,textarea");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
- const has=s=>'document.body.innerText.includes('+JSON.stringify(s)+')';
+ const has=s=>'!!document.body&&document.body.innerText.includes('+JSON.stringify(s)+')';
  await cdp('Page.enable');await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:download});
  await cdp('Page.navigate',{url:origin});await wait(has('Connect to your address books'));
  await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has('No matching entries.'));
