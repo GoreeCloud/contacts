@@ -1,0 +1,62 @@
+# Contacts web deployment readiness
+
+Candidate only; no production deployment or network changes.
+
+The approved public user-facing service target is proposed as
+`https://contacts.goreecloud.com`. Radicale remains at its existing HTTPS
+origin with its own native authentication and owner-only rights. Never change
+Radicale authentication or introduce an anonymous bypass to deploy Contacts.
+
+## Qualified local gateway
+
+The standard-library server binds to 127.0.0.1 only, with 16 concurrent workers,
+a 16-request queue, bounded socket read time, 64 KiB XML and 1 MiB vCard request
+limits, 16 MiB response limit, and 25-second TLS upstream timeout. It restricts
+methods to the corresponding principal, address-book or .vcf path, denies
+cross-site browser requests, disallows duplicate security headers and conflicting
+preconditions, refuses upstream redirects and avoids emitting credentials, paths
+or arbitrary upstream response headers. Static paths are allowlisted. No
+production readiness is implied by these checks.
+
+```sh
+cd web
+npm ci --ignore-scripts
+npm test
+npm run build
+cd ..
+python3 -m unittest discover -s tests -v
+python3 server/serve.py
+```
+
+The gateway HTTP tests bind ephemeral loopback ports and substitute a synthetic
+upstream transport. They do not authenticate to production or change contacts.
+
+## Production gates
+
+1. Confirm the exact protected commit and successful CI, dependency provenance,
+   asset integrity, sufficient host capacity and release rollback.
+2. Prefer a qualified GoreeCloud Containers instance; otherwise use a reviewed
+   Docker-compatible isolated deployment. The existing VPS Caddy runs in a
+   container: **its loopback is not host loopback**. Do not configure a route
+   to host 127.0.0.1:8787 from that container or publish the backend port publicly.
+   Validate a private network path and listener with no host port publication.
+3. Qualify reverse-proxy timeouts, connection/rate limits, brute-force behavior
+   with Radicale's authentication controls, TLS, origin policy, request-size
+   limits, security headers, browser no-cache behavior and privacy-preserving
+   health checks. Current bounded Python development server needs additional
+   production load, timeout, and recovery qualification.
+4. Review candidate Caddy route and DNS changes, preserve current configuration,
+   validate syntax, stage isolated smoke tests and verify rollback. Never alter
+   the unrelated live Caddy or Radicale service as part of a source-only test.
+5. Before public authenticated testing, obtain approval for the disposable
+   synthetic account and collection, verify scope, use short-lived credentials
+   privately, exercise both clients, confirm account isolation, and clean up
+   only the authorized synthetic records. Do not use family contacts for test
+   mutations. Verify from a non-VPN client.
+6. Record exact deployment, health, backup/restore, known limitations and rollback
+   evidence in the authorized records. Do not label a CI artifact production.
+
+The 1 MiB vCard gateway budget deliberately limits extremely large imported
+cards/photos; unsupported records fail explicitly. Existing CardDAV path
+limitations remain. Central Identity SSO and runtime MIPS integration remain
+separate gates.
