@@ -1,67 +1,213 @@
-"""Same-origin, fixed-destination CardDAV gateway; no credential persistence."""
-import base64, binascii, http.client, os, re
+"""Bounded same-origin CardDAV gateway; fixed TLS upstream, no credential persistence."""
+import base64
+import binascii
+import http.client
+import os
+import re
+import socket
+import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
 
 HOST = "radicale.goreecloud.com"
 ROOT = Path(__file__).resolve().parents[1] / "web" / "dist"
 LIMIT = 16 * 1024 * 1024
+REQUEST_LIMIT = 1024 * 1024
+XML_LIMIT = 64 * 1024
 PATH = re.compile(r"/dav/([A-Za-z0-9_.-]{1,80})/(?:[A-Za-z0-9_.-]{1,200}/(?:[A-Za-z0-9_.-]{1,200})?)?\Z")
-METHODS = {"PROPFIND","REPORT","MKCOL","PUT","DELETE"}
+METHODS = {"PROPFIND", "REPORT", "MKCOL", "PUT", "DELETE"}
+SENSITIVE_HEADERS = ("Authorization", "X-GC-Contacts", "Sec-Fetch-Site", "Origin",
+                     "Content-Length", "Content-Type", "Transfer-Encoding",
+                     "If-Match", "If-None-Match", "Depth")
+
 def authorized_path(path, auth):
     match = PATH.fullmatch(path)
-    if not match or any(p in (".","..") for p in path.split("/")): return False
+    if not match or any(p in (".", "..") for p in path.split("/")) or len(auth) > 1024:
+        return False
     try:
-        scheme, value = auth.split(" ",1)
-        username,password = base64.b64decode(value,validate=True).decode("utf-8").split(":",1)
+        scheme, value = auth.split(" ", 1)
+        username, password = base64.b64decode(value, validate=True).decode("utf-8").split(":", 1)
         return scheme == "Basic" and username == match[1] and bool(password)
-    except (ValueError,UnicodeError,binascii.Error): return False
+    except (ValueError, UnicodeError, binascii.Error):
+        return False
+
+def method_path(method, path):
+    principal = bool(re.fullmatch(r"/dav/[^/]+/", path))
+    collection = bool(re.fullmatch(r"/dav/[^/]+/[^/]+/", path))
+    card = bool(re.fullmatch(r"/dav/[^/]+/[^/]+/[^/]+\.vcf", path))
+    return ((method == "PROPFIND" and (principal or collection)) or
+            (method in ("REPORT", "MKCOL") and collection) or
+            (method in ("PUT", "DELETE") and card))
+
+class BoundedServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 16
+
+    def __init__(self, address, handler, workers=16):
+        self.slots = threading.BoundedSemaphore(workers)
+        super().__init__(address, handler)
+
+    def get_request(self):
+        sock, address = super().get_request()
+        sock.settimeout(10)
+        return sock, address
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            try:
+                request.settimeout(1)
+                request.sendall(b"HTTP/1.0 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\nCache-Control: no-store\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+    def handle_error(self, request, client_address):
+        # Never emit request headers, bodies, credentials or private paths.
+        pass
+
 class Handler(SimpleHTTPRequestHandler):
-    def __init__(self,*args,**kwargs): super().__init__(*args,directory=str(ROOT),**kwargs)
-    def log_message(self,*args): pass
+    server_version = "GoreeCloudContacts"
+    sys_version = ""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def log_message(self, *args):
+        pass
+
     def end_headers(self):
-        self.send_header("Cache-Control","no-store")
-        self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        self.send_header("Connection", "close")
+        self.close_connection = True
         super().end_headers()
+
+    def static_allowed(self):
+        if self.path in ("/", "/index.html"):
+            return (ROOT / "index.html").is_file() and not (ROOT / "index.html").is_symlink()
+        if not re.fullmatch(r"/(?:assets|gc-ui)/[A-Za-z0-9_.-]+", self.path):
+            return False
+        p = ROOT / self.path[1:]
+        return p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(ROOT.resolve())
+
     def do_GET(self):
-        if self.path.startswith("/dav/"): self.send_error(405);return
+        if not self.static_allowed():
+            self.send_error(404)
+            return
         super().do_GET()
-    def list_directory(self,path): self.send_error(404);return None
+
+    def do_HEAD(self):
+        if not self.static_allowed():
+            self.send_error(404)
+            return
+        super().do_HEAD()
+
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
+
     def proxy(self):
-        if self.command not in METHODS or self.headers.get("X-GC-Contacts")!="1" or self.headers.get("Sec-Fetch-Site") not in (None,"same-origin"):
-            self.send_error(403);return
-        auth=self.headers.get("Authorization","")
-        if not authorized_path(self.path,auth): self.send_error(403);return
-        if self.headers.get("Transfer-Encoding"): self.send_error(400);return
+        if any(len(self.headers.get_all(k, [])) > 1 for k in SENSITIVE_HEADERS):
+            self.send_error(400)
+            return
+        if (self.command not in METHODS or self.headers.get("X-GC-Contacts") != "1" or
+                self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+            self.send_error(403)
+            return
+        auth = self.headers.get("Authorization", "")
+        if not authorized_path(self.path, auth) or not method_path(self.command, self.path):
+            self.send_error(403)
+            return
+        origin = self.headers.get("Origin")
+        if origin and origin not in ("https://contacts.goreecloud.com", f"http://127.0.0.1:{self.server.server_port}"):
+            self.send_error(403)
+            return
+        if self.headers.get("Transfer-Encoding") or self.headers.get("Expect"):
+            self.send_error(400)
+            return
+        length = self.headers.get("Content-Length", "0")
+        if not re.fullmatch(r"[0-9]{1,8}", length):
+            self.send_error(400)
+            return
+        size = int(length)
+        if size > (REQUEST_LIMIT if self.command == "PUT" else XML_LIMIT):
+            self.send_error(413)
+            return
+        tag = self.headers.get("If-Match", "")
+        valid_tag = bool(re.fullmatch(r'"[^"\r\n]{1,512}"', tag))
+        none = self.headers.get("If-None-Match")
+        if self.command == "DELETE" and (not valid_tag or none is not None or size):
+            self.send_error(403)
+            return
+        if self.command == "PUT" and (not ((valid_tag and none is None) or (not tag and none == "*")) or not size):
+            self.send_error(403)
+            return
+        if self.command in ("PROPFIND", "REPORT", "MKCOL") and (tag or none is not None or not size):
+            self.send_error(400)
+            return
+        depth = self.headers.get("Depth")
+        if (self.command in ("PROPFIND", "REPORT") and depth not in ("0", "1")) or (self.command not in ("PROPFIND", "REPORT") and depth is not None):
+            self.send_error(400)
+            return
+        content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        if (self.command == "PUT" and content_type not in ("text/vcard", "text/x-vcard")) or (self.command in ("PROPFIND", "REPORT", "MKCOL") and content_type not in ("application/xml", "text/xml")):
+            self.send_error(415)
+            return
+        headers = {k: self.headers[k] for k in ("Authorization", "Content-Type", "Depth", "If-Match", "If-None-Match") if k in self.headers}
+        conn = None
         try:
-            size=int(self.headers.get("Content-Length","0"))
-            if not 0<=size<=LIMIT: self.send_error(413);return
-        except ValueError: self.send_error(400);return
-        tag=self.headers.get("If-Match","")
-        valid_tag=bool(re.fullmatch(r'"[^"\r\n]+"',tag))
-        card_path=bool(re.fullmatch(r"/dav/[^/]+/[^/]+/[^/]+\.vcf",self.path))
-        if self.command=="DELETE" and (not card_path or not valid_tag): self.send_error(403);return
-        if self.command=="PUT" and (not card_path or not (valid_tag or (not tag and self.headers.get("If-None-Match")=="*"))): self.send_error(403);return
-        if self.command=="MKCOL" and not re.fullmatch(r"/dav/[^/]+/[^/]+/",self.path): self.send_error(403);return
-        if self.headers.get("Depth") not in (None,"0","1"): self.send_error(400);return
-        headers={k:self.headers[k] for k in ("Authorization","Content-Type","Depth","If-Match","If-None-Match") if k in self.headers}
-        conn=http.client.HTTPSConnection(HOST,timeout=25)
+            body = self.rfile.read(size) if size else None
+            if size and len(body) != size:
+                self.send_error(400)
+                return
+            if self.command in ("PROPFIND", "REPORT", "MKCOL") and (b"\0" in body or re.search(rb"<!\s*(DOCTYPE|ENTITY)", body, re.I)):
+                self.send_error(400)
+                return
+            conn = http.client.HTTPSConnection(HOST, timeout=25)
+            conn.request(self.command, self.path[4:], body=body, headers=headers)
+            r = conn.getresponse()
+            if 300 <= r.status < 400:
+                self.send_error(502)
+                return
+            data = r.read(LIMIT + 1)
+            if len(data) > LIMIT:
+                self.send_error(502)
+                return
+        except (OSError, http.client.HTTPException):
+            self.send_error(502)
+            return
+        finally:
+            if conn is not None:
+                conn.close()
+        # No upstream cookies, authentication challenges, Location or arbitrary headers.
+        self.send_response(r.status)
+        self.send_header("Content-Type", "application/xml; charset=utf-8" if r.status == 207 else "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
         try:
-            conn.request(self.command,self.path[4:],body=self.rfile.read(size) if size else None,headers=headers)
-            r=conn.getresponse()
-            if 300<=r.status<400: self.send_error(502);return
-            body=r.read(LIMIT+1)
-            if len(body)>LIMIT: self.send_error(502);return
-            self.send_response(r.status)
-            self.send_header("Content-Type",r.getheader("Content-Type","application/octet-stream"))
-            self.send_header("Content-Length",str(len(body)))
-            self.end_headers();self.wfile.write(body)
-        except (OSError,http.client.HTTPException): self.send_error(502)
-        finally: conn.close()
-    do_PROPFIND=do_REPORT=do_MKCOL=do_PUT=do_DELETE=proxy
-if __name__=="__main__":
-    if not ROOT.is_dir(): raise SystemExit("Build web/dist first")
-    ThreadingHTTPServer(("127.0.0.1",int(os.environ.get("PORT","8787"))),Handler).serve_forever()
+            self.wfile.write(data)
+        except OSError:
+            pass
+
+    do_PROPFIND = do_REPORT = do_MKCOL = do_PUT = do_DELETE = proxy
+
+if __name__ == "__main__":
+    if not ROOT.is_dir():
+        raise SystemExit("Build web/dist first")
+    BoundedServer(("127.0.0.1", int(os.environ.get("PORT", "8787"))), Handler).serve_forever()
