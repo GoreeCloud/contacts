@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.gradle/
+build/
+local.properties
+__pycache__/
+*.apk
+*.jks
+.env
+
+*-build.log
+
+.kotlin/

@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {makeCard,parse} from './cards.js';
+test('preserves untouched properties and typed fields',()=>{const old=parse('BEGIN:VCARD\r\nVERSION:3.0\r\nUID:abc\r\nFN:Old\r\nN:Old;;;;\r\nTEL;TYPE=HOME:123\r\nX-EXTRA:preserve\r\nEND:VCARD\r\n');const raw=makeCard({...old,name:'New'},old);assert.match(raw,/TEL;TYPE=HOME:123/);assert.match(raw,/X-EXTRA:preserve/);assert.equal(parse(raw).name,'New');});
+test('group membership, escaped fields and newline injection',()=>{const group=parse(makeCard({name:'Family\nFN:fake',group:true,members:['abc','abc']}));assert.equal(group.name,'Family\nFN:fake');assert.deepEqual(group.members,['abc']);assert.equal(group.group,true);});
+test('unicode folding roundtrip',()=>{let name='é'.repeat(100);assert.equal(parse(makeCard({name,group:false,email:[],phone:[],org:'',note:''})).name,name);});

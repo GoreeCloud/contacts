@@ -1,0 +1,33 @@
+# GoreeCloud Contacts
+
+Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.0 development preview — not a production release.**
+
+## Implemented
+
+- Sign in to the existing Radicale HTTPS endpoint; list and create owned address books.
+- Create, view, search, edit and explicitly confirm permanent deletion of contacts.
+- Create, rename, edit membership and delete groups without deleting member contacts. Group cards use vCard 3 Apple-compatible extension properties; existing vCard 4 KIND/MEMBER groups can be edited. Radicale stores both as vCards, not ACLs.
+- Multiple phone/email fields, organization, notes, search and group filtering; refresh explicitly reads the server. ETag conditional changes reject stale writes/deletes.
+- No external cloud, analytics, credentials in source, third-party API calls, device contacts access or automatic device contact uploads.
+- GC UI source adoption: pinned upstream commit cc3e1042dcb13a1c821661ba232c734f230237b6, web tokens/components and native Material 3 Expressive adapter; MIT licenses retained. Visual/device acceptance pending.
+
+## Layout
+
+- web/ — React/Vite app, source-only UI components and vCard/CardDAV tests.
+- server/ — fixed-destination same-origin Python gateway to https://radicale.goreecloud.com; loopback-only by default. Does not store user records.
+- android/ — native Compose, direct TLS CardDAV via OkHttp, separate package com.goreecloud.contacts.dav to avoid overwriting the legacy Android Defaults contacts app.
+- tests/ — gateway regression checks; docs/ — architecture and validation.
+
+## Build and run
+
+Web: from web/, run npm ci --ignore-scripts, npm test, npm run build. From root run python3 -m unittest discover -s tests, then python3 server/serve.py. Local URL http://127.0.0.1:8787; use only from an authorized local development device. Public production access requires a reviewed HTTPS reverse proxy (no TLS termination bypass) with rate limits, resource budgets, backup and security acceptance. Do not expose the Python development server directly.
+
+Android: JDK 17 or 21, Gradle 9.4.1, Android SDK 37.1, AGP 9.2.0; from android/, gradle :app:testDebugUnitTest :app:assembleDebug. Debug output app/build/outputs/apk/debug/app-debug.apk. No release signing credentials in source.
+
+## Security and data fidelity
+
+Only TLS to the fixed Radicale origin; redirects rejected, usernames and resource paths constrained, no persistent passwords, no browser storage or service worker, no Android backups, screen captures blocked. The gateway requires same-origin custom header and verifies the authenticated username matches the requested principal; Radicale enforces authentication and ACLs. Never put real credentials into a fixture or source. Other device accounts and all production data remain untouched.
+
+Existing properties outside edited fields are preserved logically, not byte-for-byte. Editing email/phone values replaces those properties and may remove their labels/types; changing FN does not rewrite structured N. Encoded path names, some imported vCard variants, arbitrary UID group members and advanced vCard metadata need additional interoperability tests. Groups are not sharing permissions. Deleting a contact may leave a dangling group reference; no automatic cascading writes. No Trash, offline editing, OS contacts sync, vCard import/export or automatic conflict merge yet. Refresh on ambiguous network outcomes; do not retry writes blindly.
+
+MIPS: GC UI adopted from pinned source; Radicale remains data authority (Mesh); privacy design follows GoreeShield and security boundaries follow Wardveil. Central Identity SSO, runtime MIPS policy integrations, production deployment, browser/device acceptance, complete recovery tests and release signing remain outstanding. Do not enter production credentials until the deployed HTTPS front end has been qualified.
