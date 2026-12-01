@@ -71,3 +71,10 @@
 - Founder screenshots identified low-contrast status icons, raw address-book name, oversized outlined controls and an overly long editor.
 - Theme-aware system-bar appearance, display-only short book labels (original href unchanged), icon-led menus, softer search/fields, compact top Save, collapsed optional sections and explicit empty/loading/retry states. Existing contact fields, capture policy and CardDAV behavior retained.
 - Additional unit test covers display labels and optional-field detection. Android build and tests, web tests and gateway/asset regression passed locally. Device visual acceptance pending. No production data accessed or changed.
+
+## Bounded native contact photos
+- Prior screenshot-driven PR #11 post-merge CI passed at 451a8e3.
+- System picker and bounded re-encoding; directory/profile/editor photo rendering on Android, with initials fallback. Explicit remove or replace; untouched remote or unsupported PHOTO properties preserved. No network lookup or image-generation service. Existing CardDAV conditional save and selected-field sharing rules retained.
+- Unit coverage for bounded PHOTO property parsing, v3 encoding, v4 replacement/import rejection, untouched preservation, replacement, removal, import and selective export. Both clients accept only recognized bounded encoded PHOTO exceptions to the legacy encoding rejection.
+- Native picker/bitmap decoder behavior and authenticated physical device UI still require acceptance. Web photo rendering/editing is not implemented.
+- Isolated Radicale 3.9.2 passed v3 embedded PNG storage/readback/removal and stale 412. vCard 4.0 data-URI PHOTO is truncated at the comma by vobject; confirmed via its isolated serialize/parse round trip. Therefore v4 photo replacement and photo-bearing imports are rejected on both applicable clients; no silent conversion or unsupported server workaround.

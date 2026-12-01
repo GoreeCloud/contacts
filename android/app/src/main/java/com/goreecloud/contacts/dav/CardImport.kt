@@ -26,7 +26,8 @@ object CardImport {
         require(lines.firstOrNull()?.equals("BEGIN:VCARD",true)==true&&lines.lastOrNull()?.equals("END:VCARD",true)==true&&lines.count{Cards.key(it) in setOf("BEGIN","END")}==2&&lines.all{':' in it}){"Unsupported file: select exactly one vCard."}
         val versions=Cards.values(raw,"VERSION");val uids=Cards.values(raw,"UID");val names=Cards.values(raw,"FN")
         require(versions.size==1&&versions[0] in setOf("3.0","4.0")&&uids.size==1&&uids[0].isNotBlank()&&uids[0].length<=200&&names.size==1&&names[0].isNotBlank()&&names[0].length<=300){"Unsupported vCard: one VERSION, UID and FN required."}
-        require(lines.none{Regex(";(?:CHARSET|ENCODING)=",RegexOption.IGNORE_CASE).containsMatchIn(it.substringBefore(':'))}){"Unsupported encoded properties; use a plain UTF-8 vCard."}
+        require(versions[0]!="4.0"||lines.none{Cards.key(it)=="PHOTO"}){"Unsupported vCard 4.0 photo import on this server; original file retained."}
+        require(lines.all{PhotoProperty.importEncodingAllowed(it)}){"Unsupported encoded properties; use a plain UTF-8 vCard."}
         val kinds=Cards.values(raw,"KIND")+Cards.values(raw,"X-ADDRESSBOOKSERVER-KIND")
         require(kinds.all{it.equals("individual",true)}&&lines.none{Cards.key(it) in setOf("MEMBER","X-ADDRESSBOOKSERVER-MEMBER")}){"Unsupported group or non-individual card."}
         val normalized=raw.replace(Regex("\\r?\\n"),"\r\n").trimEnd('\r','\n')+"\r\n"
