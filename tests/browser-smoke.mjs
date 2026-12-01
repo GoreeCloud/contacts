@@ -106,8 +106,19 @@ try{
  await click('Archived contacts');await wait('document.querySelectorAll(".entry").length===1');await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await toggle('Archive contact');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,3);
  assert.ok(![...cards.values()].find(v=>v.raw.includes('UID:fixture-import')).raw.includes('X-GOREECLOUD-ARCHIVED:TRUE'));
  await click('Favorites');await wait('document.querySelectorAll(".entry").length===1');assert.ok(await js(has('Élodie Example')));
+ await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));
+ await click('Add address');await input('Street','123 Main; Unit 4');await input('City / locality','Fixture Town');await input('Postal code','12345');await input('Country','US');
+ const selectDetail=async(label,value)=>js('(()=>{const l=[...document.querySelectorAll("label")].find(e=>e.textContent.startsWith('+JSON.stringify(label)+'));const e=l.querySelector("select");e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+ await selectDetail('Address type','home');
+ await click('Add relationship');await selectDetail('Relationship type','parent');await input('Related person','Fixture Parent');
+ await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
+ const detailCard=()=>[...cards.values()].find(v=>v.raw.includes('UID:fixture-import')).raw;
+ assert.match(detailCard(),/ADR;TYPE=HOME:;;123 Main\\; Unit 4;Fixture Town;;12345;US/);assert.match(detailCard(),/X-GOREECLOUD-RELATED;TYPE=parent:Fixture Parent/);
+ await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await input('City / locality','Updated Town');await click('Remove relationship');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
+ assert.match(detailCard(),/Updated Town/);assert.doesNotMatch(detailCard(),/X-GOREECLOUD-RELATED/);assert.match(detailCard(),/X-GOREECLOUD-FAVORITE:TRUE/);assert.match(detailCard(),/NOTE:private fixture/);
+ await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await click('Remove address');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.doesNotMatch(detailCard(),/ADR;TYPE=HOME/);
  await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);
- console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, sign-out and empty storage.');
+ console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, address and relationship add/edit/remove, sign-out and empty storage.');
 }finally{
  if(socket)socket.close();if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}
  await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});

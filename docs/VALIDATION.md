@@ -26,3 +26,11 @@
 - Thirteen web and thirteen Android unit tests, five Python gateway tests, React build, Android debug assembly and Chromium synthetic profile/favorite/archive/restore workflow passed locally. Browser acceptance verifies persistence through synthetic CardDAV writes and reloads; archived contacts remain in the same collection.
 - New fields are validated on edit. Existing unusual dates and unmodified structured properties are preserved. Favorite/archive are GoreeCloud-specific extensions, not standard CardDAV visibility controls. Archive preserves membership and is reversible; no automatic deletion, reminders or native address-book sync.
 - Lagoon is selected from pinned GC UI on both clients. Physical phone remains disconnected. Production authenticated and native UI acceptance pending.
+
+## Structured addresses and relationships checkpoint
+
+- Previous PR #5 post-merge web/Android CI succeeded at e9fca68.
+- Seventeen web and seventeen Android unit tests, five Python gateway tests, production web build, debug APK assembly and real Chromium synthetic address/relationship add, edit and removal tests passed. Existing unrelated and unsupported grouped properties, escaped comma/semicolon components and repeated identical address entries covered; existing address lists exceeding 40 entries survive unrelated edits.
+- Isolated Radicale 3.9.2 accepted both vCard 3.0 and 4.0 fixtures, preserved escaped address components and named relationship properties, accepted conditional edit/removal, rejected stale revision (412) and retained grouped address and label metadata.
+- Common seven-component ADR model based on RFC 2426 and RFC 6350; vCard 4 text RELATED uses TYPE and VALUE=text. More complex imported properties remain untouched; vCard 3 X-GOREECLOUD-RELATED is application-specific. No contact graph, reciprocal writes, maps, or permissions implied.
+- Production authenticated acceptance and physical Android UI testing pending. No production data changed.

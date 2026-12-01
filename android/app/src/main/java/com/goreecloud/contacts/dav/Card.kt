@@ -1,7 +1,7 @@
 package com.goreecloud.contacts.dav
 
 import java.util.UUID
-data class Card(val uid:String="", val name:String="", val email:List<String> = emptyList(), val phone:List<String> = emptyList(), val org:String="", val note:String="", val group:Boolean=false, val members:List<String> = emptyList(), val raw:String="", val href:String="", val etag:String="",val nickname:String="",val title:String="",val websites:List<String> = emptyList(),val birthday:String="",val anniversary:String="",val favorite:Boolean=false,val archived:Boolean=false)
+data class Card(val uid:String="", val name:String="", val email:List<String> = emptyList(), val phone:List<String> = emptyList(), val org:String="", val note:String="", val group:Boolean=false, val members:List<String> = emptyList(), val raw:String="", val href:String="", val etag:String="",val nickname:String="",val title:String="",val websites:List<String> = emptyList(),val birthday:String="",val anniversary:String="",val favorite:Boolean=false,val archived:Boolean=false,val addresses:List<PostalAddress> = emptyList(),val relationships:List<Relationship> = emptyList(),val unsupportedAddresses:Int=0,val unsupportedRelationships:Int=0)
 object Cards {
     fun lines(raw:String)=raw.replace(Regex("\\r?\\n[ \\t]"),"").split(Regex("\\r?\\n")).filter { it.isNotEmpty() }
     fun key(s:String)=s.substringBefore(':').substringBefore(';').substringAfterLast('.').uppercase()
@@ -47,7 +47,8 @@ object Cards {
     }
     fun parse(raw:String,href:String="",etag:String=""):Card {
         fun v(k:String)=values(raw,k)
-        return Card(v("UID").firstOrNull().orEmpty(),v("FN").firstOrNull()?: "(Unnamed)",v("EMAIL"),v("TEL"),v("ORG").firstOrNull().orEmpty(),v("NOTE").firstOrNull().orEmpty(),v("KIND").contains("group")||v("X-ADDRESSBOOKSERVER-KIND").contains("group"),(v("MEMBER")+v("X-ADDRESSBOOKSERVER-MEMBER")).map{it.replaceFirst(Regex("^urn:uuid:",RegexOption.IGNORE_CASE),"")},raw,href,etag,nickname=v("NICKNAME").firstOrNull().orEmpty(),title=v("TITLE").firstOrNull().orEmpty(),websites=v("URL"),birthday=displayDate(v("BDAY").firstOrNull().orEmpty()),anniversary=displayDate((v("ANNIVERSARY")+v("X-GOREECLOUD-ANNIVERSARY")).firstOrNull().orEmpty()),favorite=v("X-GOREECLOUD-FAVORITE").contains("TRUE"),archived=v("X-GOREECLOUD-ARCHIVED").contains("TRUE"))
+        val details=Details.parse(raw)
+        return Card(v("UID").firstOrNull().orEmpty(),v("FN").firstOrNull()?: "(Unnamed)",v("EMAIL"),v("TEL"),v("ORG").firstOrNull().orEmpty(),v("NOTE").firstOrNull().orEmpty(),v("KIND").contains("group")||v("X-ADDRESSBOOKSERVER-KIND").contains("group"),(v("MEMBER")+v("X-ADDRESSBOOKSERVER-MEMBER")).map{it.replaceFirst(Regex("^urn:uuid:",RegexOption.IGNORE_CASE),"")},raw,href,etag,nickname=v("NICKNAME").firstOrNull().orEmpty(),title=v("TITLE").firstOrNull().orEmpty(),websites=v("URL"),birthday=displayDate(v("BDAY").firstOrNull().orEmpty()),anniversary=displayDate((v("ANNIVERSARY")+v("X-GOREECLOUD-ANNIVERSARY")).firstOrNull().orEmpty()),favorite=v("X-GOREECLOUD-FAVORITE").contains("TRUE"),archived=v("X-GOREECLOUD-ARCHIVED").contains("TRUE"),addresses=details.addresses,relationships=details.relationships,unsupportedAddresses=details.unsupportedAddresses,unsupportedRelationships=details.unsupportedRelationships)
     }
     private fun fold(s:String):String {
         val result=StringBuilder(); var n=0
@@ -69,7 +70,8 @@ object Cards {
         if(old!=null&&data.group&&data.members==old.members){changed.remove("MEMBER");changed.remove("X-ADDRESSBOOKSERVER-MEMBER")}
         val extras=if(data.group)emptySet<String>() to emptyList<String>() else profileChanges(data,old,old?.let{values(it.raw,"VERSION").firstOrNull()}?:"3.0")
         changed.addAll(extras.first)
-        val l=if(old!=null)lines(old.raw).filter{key(it)!="END"&&key(it)!in changed}.toMutableList() else mutableListOf("BEGIN:VCARD","VERSION:3.0","UID:"+UUID.randomUUID(),"N:"+escape(data.name.trim())+";;;;")
+        val details=if(data.group)DetailChanges() else Details.changes(data,old?.raw.orEmpty(),old?.let{values(it.raw,"VERSION").firstOrNull()}?:"3.0")
+        val l=if(old!=null)lines(old.raw).filter{key(it)!="END"&&key(it)!in changed&&details.keep(it)}.toMutableList() else mutableListOf("BEGIN:VCARD","VERSION:3.0","UID:"+UUID.randomUUID(),"N:"+escape(data.name.trim())+";;;;")
         require(l.any{key(it)=="BEGIN"}&&l.any{key(it)=="VERSION"}){"Unsupported vCard."}
         if("FN" in changed)l.add("FN:"+escape(data.name.trim()))
         if(data.group){
@@ -79,6 +81,6 @@ object Cards {
         } else {
             mapOf("EMAIL" to data.email,"TEL" to data.phone,"ORG" to listOf(data.org),"NOTE" to listOf(data.note)).forEach{(k,vs)->if(k in changed)vs.filter{it.isNotBlank()}.forEach{l.add(k+":"+escape(it.trim()))}}
         }
-        return (l+extras.second+"END:VCARD").joinToString("\r\n",postfix="\r\n"){fold(it)}
+        return (l+extras.second+details.add+"END:VCARD").joinToString("\r\n",postfix="\r\n"){fold(it)}
     }
 }
