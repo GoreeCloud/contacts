@@ -20,6 +20,8 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 - GC UI source adoption: pinned upstream commit cc3e1042dcb13a1c821661ba232c734f230237b6, web tokens/components and native Material 3 Expressive adapter; MIT licenses retained. Existing Lagoon palette selected on both clients; visual/device acceptance pending.
 - First-party Contacts identity: pinned central Brand Assets commit 76ad94bd496440f67bfee89282d04e64db8821da; exact SVG for header and favicon and source-derived Android vector/adaptive launcher icon. Refreshed responsive directory and editor, native action menu and avatar list, persistent editor action row. Founder visual approval and physical launcher acceptance pending.
 
+- Android screenshot privacy: Actions > Privacy settings > Allow screenshots (on by default after successful sign-in); switching off blocks screenshots and screen recording in app windows. Sign-in always protected. Only the local boolean preference is retained. Android/device policies can independently restrict capture.
+
 ## Layout
 
 - web/ — React/Vite app, source-only UI components and vCard/CardDAV tests.
@@ -37,7 +39,7 @@ Browser acceptance: after building web/dist, run CHROMIUM_BIN=/path/to/chromium 
 
 ## Security and data fidelity
 
-Only TLS to the fixed Radicale origin; redirects rejected, usernames and resource paths constrained, no persistent passwords, no browser storage or service worker, no Android backups, screen captures blocked. The gateway requires same-origin custom header and verifies the authenticated username matches the requested principal; Radicale enforces authentication and ACLs. Never put real credentials into a fixture or source. Other device accounts and all production data remain untouched.
+Only TLS to the fixed Radicale origin; redirects rejected, usernames and resource paths constrained, no persistent passwords, no browser storage or service worker, no Android backups, sign-in screen captures blocked, signed-in capture allowed by default and controlled by a device-local GoreeShield privacy preference. The gateway requires same-origin custom header and verifies the authenticated username matches the requested principal; Radicale enforces authentication and ACLs. Never put real credentials into a fixture or source. Other device accounts and all production data remain untouched.
 
 Existing properties outside edited fields are preserved logically, not byte-for-byte. Editing email/phone values replaces those properties and may remove their labels/types; changing FN does not rewrite structured N. Encoded path names, some imported vCard variants, arbitrary UID group members and advanced vCard metadata need additional interoperability tests. Groups are not sharing permissions. Deleting a contact may leave a dangling group reference; no automatic cascading writes. No Trash, offline editing, OS contacts sync, group vCard import, CSV export or automatic conflict merge yet. Refresh on ambiguous network outcomes; do not retry writes blindly.
 

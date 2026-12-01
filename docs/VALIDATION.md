@@ -51,3 +51,10 @@
 - Web: compact sign-in card, desktop workspace, responsive editor, separated transfer tools, directory summary, improved entry hierarchy, distinct primary action, fieldsets and dark/light tokens. Chromium synthetic functional and layout checks at 360/1280px passed, including icon resource load and light/dark Lagoon token switching. These are browser DOM/runtime checks, not founder visual acceptance.
 - Native Android: branded header, sign-in card, compact address-book and actions menus, filter chips, elevated avatar rows, sectioned editor, fixed save/cancel row. Native debug build and 22 tests passed; packaged launcher and vectors verified with aapt/aapt2. Physical device display and interactions not verified (phone disconnected).
 - Twenty-two web tests, twenty-two Android tests, five gateway tests and one asset parity test passed. Prior features retained in Chromium synthetic regression. No production data, deployment or credentials changed.
+
+## Android capture privacy preference
+
+- Previous visual-refresh PR #8 post-merge CI passed at 6ab437b.
+- Native Actions > Privacy settings exposes Allow screenshots, on by default for authenticated sessions. Sign-in protected from the first frame and before sign-out, regardless of preference. Existing app dialogs follow the same policy. Only a device-local boolean is persisted in private SharedPreferences; no contact or credential persistence added.
+- Three new policy tests cover default, signed-out override and both signed-in settings. Twenty-five Android unit tests, twenty-two web tests, five gateway tests, one brand integrity test and debug APK/production web builds passed locally.
+- Real screenshot/recording behavior, dialog transitions and preference persistence across process restart require device acceptance. The phone is disconnected; no production data or service changes. FLAG_SECURE is an Android window-level control, not a guarantee against external cameras or all device configurations.

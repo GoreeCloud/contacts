@@ -1,6 +1,7 @@
 package com.goreecloud.contacts.dav
 
 import android.os.Bundle
+import android.content.Context
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,6 +23,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
@@ -31,10 +34,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);setContent{GoreeCloudExpressiveTheme(accent=GoreeAccent.Lagoon){Contacts()}}}
+ private fun setCaptureProtection(secure:Boolean){
+    if(secure)window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+ }
+ override fun onCreate(savedInstanceState:Bundle?){
+    super.onCreate(savedInstanceState)
+    // Protect the first frame, before composition or any credentials are entered.
+    setCaptureProtection(true)
+    val prefs=getSharedPreferences(CapturePrivacy.PREFERENCES,Context.MODE_PRIVATE)
+    val initialBlock=try{prefs.getBoolean(CapturePrivacy.BLOCK_CAPTURE,CapturePrivacy.DEFAULT_BLOCK_CAPTURE)}catch(_:ClassCastException){true}
+    setContent{GoreeCloudExpressiveTheme(accent=GoreeAccent.Lagoon){
+       Contacts(initialBlock=initialBlock,onCaptureProtection=::setCaptureProtection,onPreferenceChanged={block->
+           prefs.edit().putBoolean(CapturePrivacy.BLOCK_CAPTURE,block).apply()
+       })
+    }}
+ }
 }
-@Composable private fun Contacts(){
+@Composable private fun Contacts(initialBlock:Boolean,onCaptureProtection:(Boolean)->Unit,onPreferenceChanged:(Boolean)->Unit){
+ var blockCapture by remember{mutableStateOf(initialBlock)}
+ var privacyOpen by remember{mutableStateOf(false)}
  var client by remember{mutableStateOf<Dav?>(null)}
+ SideEffect{onCaptureProtection(CapturePrivacy.shouldSecure(client!=null,blockCapture))}
+ val captureDialogProperties=androidx.compose.ui.window.DialogProperties(
+     securePolicy=if(CapturePrivacy.shouldSecure(client!=null,blockCapture))androidx.compose.ui.window.SecureFlagPolicy.SecureOn else androidx.compose.ui.window.SecureFlagPolicy.SecureOff
+ )
  var user by remember{mutableStateOf("")};var password by remember{mutableStateOf("")}
  var books by remember{mutableStateOf(emptyList<Book>())};var book by remember{mutableStateOf("")}
  var entries by remember{mutableStateOf(emptyList<Card>())};var query by remember{mutableStateOf("")};var filter by remember{mutableStateOf("all")}
@@ -196,7 +220,8 @@ class MainActivity:ComponentActivity(){
                exportCount=fresh.size;exportConfirm=true
             }})
             HorizontalDivider()
-            DropdownMenuItem(text={Text("Sign out")},onClick={showActions=false;pendingImport=null;pendingBatch=null;shareFields=null;mode="any";sort="name";pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();entries=emptyList();book="";filter="all";query="";user="";message=""})
+            DropdownMenuItem(text={Text("Privacy settings")},onClick={showActions=false;privacyOpen=true})
+            DropdownMenuItem(text={Text("Sign out")},onClick={onCaptureProtection(true);privacyOpen=false;showActions=false;pendingImport=null;pendingBatch=null;shareFields=null;mode="any";sort="name";pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();entries=emptyList();book="";filter="all";query="";user="";message=""})
          }
       }
    }
@@ -241,11 +266,32 @@ class MainActivity:ComponentActivity(){
          }
       }
    }
-   if(newBook)AlertDialog(onDismissRequest={if(!busy)newBook=false},title={Text("Create address book")},text={OutlinedTextField(bookName,{bookName=it},label={Text("Name")})},confirmButton={Button(enabled=!busy&&bookName.isNotBlank(),onClick={task{val b=withContext(Dispatchers.IO){c.createBook(bookName)};books=withContext(Dispatchers.IO){c.books()};newBook=false;bookName="";filter="all";load(c,b)}}){Text("Create")}},dismissButton={TextButton(onClick={newBook=false},enabled=!busy){Text("Cancel")}})
+   if(newBook)AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)newBook=false},title={Text("Create address book")},text={OutlinedTextField(bookName,{bookName=it},label={Text("Name")})},confirmButton={Button(enabled=!busy&&bookName.isNotBlank(),onClick={task{val b=withContext(Dispatchers.IO){c.createBook(bookName)};books=withContext(Dispatchers.IO){c.books()};newBook=false;bookName="";filter="all";load(c,b)}}){Text("Create")}},dismissButton={TextButton(onClick={newBook=false},enabled=!busy){Text("Cancel")}})
+ }
+ if(privacyOpen&&c!=null){
+    AlertDialog(properties=captureDialogProperties,onDismissRequest={privacyOpen=false},title={Text("GoreeShield privacy")},text={
+       Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+          Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+             Column(Modifier.weight(1f)){
+                Text("Allow screenshots",style=MaterialTheme.typography.titleMedium)
+                Text(if(blockCapture)"Screen capture blocked" else "Screenshots and screen recordings allowed",style=MaterialTheme.typography.bodySmall)
+             }
+             Switch(checked=!blockCapture,onCheckedChange={allow->
+                val block=!allow
+                // Apply immediately, then update Compose and save only the boolean.
+                onCaptureProtection(CapturePrivacy.shouldSecure(client!=null,block))
+                blockCapture=block
+                onPreferenceChanged(block)
+             },modifier=Modifier.semantics{contentDescription="Allow screenshots"})
+          }
+          Text("When allowed, captures may contain private contact details. Android or device policies can still restrict capture.",style=MaterialTheme.typography.bodySmall)
+          Text("Sign-in is always protected. Your preference is saved on this device only.",style=MaterialTheme.typography.bodySmall)
+       }
+    },confirmButton={TextButton(onClick={privacyOpen=false}){Text("Done")}})
  }
  if(pendingBatch!=null&&c!=null){
     val (target,items,plan)=pendingBatch!!
-    AlertDialog(onDismissRequest={if(!busy)pendingBatch=null},title={Text("Import contacts?")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+    AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)pendingBatch=null},title={Text("Import contacts?")},text={Column(Modifier.verticalScroll(rememberScrollState())){
        Text("Address book: "+(books.find{it.href==target}?.name?:target))
        Text("${items.size} contacts · ${plan.ready.size} new · ${plan.skipped.size} existing UID matches")
        val skipped=plan.skipped.map{it.uid}.toSet()
@@ -260,7 +306,7 @@ class MainActivity:ComponentActivity(){
  }
  if(shareFields!=null&&old!=null&&!old!!.group&&c!=null){
     val fields=shareFields!!;val saved=old!!
-    AlertDialog(onDismissRequest={shareFields=null},title={Text("Share saved contact")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+    AlertDialog(properties=captureDialogProperties,onDismissRequest={shareFields=null},title={Text("Share saved contact")},text={Column(Modifier.verticalScroll(rememberScrollState())){
        Text("Always includes saved name: "+saved.name+". Select additional fields. Notes, addresses, dates, original UID, group membership and other metadata are excluded. Unencrypted vCard; choose a trusted recipient.")
        Row{Checkbox(checked=fields.email,onCheckedChange={shareFields=fields.copy(email=it)});Text("Include email addresses",Modifier.padding(top=12.dp))}
        Row{Checkbox(checked=fields.phone,onCheckedChange={shareFields=fields.copy(phone=it)});Text("Include phone numbers",Modifier.padding(top=12.dp))}
@@ -271,10 +317,10 @@ class MainActivity:ComponentActivity(){
  }
  if(pendingImport!=null&&c!=null){
     val (target,card)=pendingImport!!
-    AlertDialog(onDismissRequest={if(!busy)pendingImport=null},title={Text("Import contact?")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Address book: "+(books.find{it.href==target}?.name?:target));Text(card.name);Text(card.email.joinToString(", ").ifEmpty{"No email"});Text(card.phone.joinToString(", ").ifEmpty{"No phone"});Text("All supplied fields, including private notes and metadata, will be sent to Radicale. Existing UID matches are rejected; no overwrite.")}},confirmButton={Button(enabled=!busy&&target==book,onClick={task{withContext(Dispatchers.IO){c.importCard(target,card)};pendingImport=null;filter="all";mode="any";query="";load(c,target);message="Contact imported."}}){Text("Import contact")}},dismissButton={TextButton(enabled=!busy,onClick={pendingImport=null}){Text("Cancel")}})
+    AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)pendingImport=null},title={Text("Import contact?")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Address book: "+(books.find{it.href==target}?.name?:target));Text(card.name);Text(card.email.joinToString(", ").ifEmpty{"No email"});Text(card.phone.joinToString(", ").ifEmpty{"No phone"});Text("All supplied fields, including private notes and metadata, will be sent to Radicale. Existing UID matches are rejected; no overwrite.")}},confirmButton={Button(enabled=!busy&&target==book,onClick={task{withContext(Dispatchers.IO){c.importCard(target,card)};pendingImport=null;filter="all";mode="any";query="";load(c,target);message="Contact imported."}}){Text("Import contact")}},dismissButton={TextButton(enabled=!busy,onClick={pendingImport=null}){Text("Cancel")}})
  }
- if(exportConfirm)AlertDialog(onDismissRequest={exportConfirm=false;pendingExport?.fill(0);pendingExport=null},title={Text("Export address book?")},text={Text("Export "+exportCount+" vCards including groups and private fields. The file is unencrypted; choose a private destination.")},confirmButton={Button(onClick={exportConfirm=false;exportLauncher.launch("GoreeCloud-Contacts.vcf")}){Text("Choose destination")}},dismissButton={TextButton(onClick={exportConfirm=false;pendingExport?.fill(0);pendingExport=null}){Text("Cancel")}})
- if(confirmDelete&&old!=null&&c!=null)AlertDialog(onDismissRequest={confirmDelete=false},title={Text("Permanently delete?")},text={Text(if(old!!.group)"Delete this group, not its contacts." else "Remove this contact from Radicale. This cannot be undone here.")},confirmButton={Button(onClick={val prior=old!!;confirmDelete=false;task{withContext(Dispatchers.IO){c.remove(book,prior)};old=null;draft=null;load(c,book)}}){Text("Delete")}},dismissButton={TextButton(onClick={confirmDelete=false}){Text("Cancel")}})
+ if(exportConfirm)AlertDialog(properties=captureDialogProperties,onDismissRequest={exportConfirm=false;pendingExport?.fill(0);pendingExport=null},title={Text("Export address book?")},text={Text("Export "+exportCount+" vCards including groups and private fields. The file is unencrypted; choose a private destination.")},confirmButton={Button(onClick={exportConfirm=false;exportLauncher.launch("GoreeCloud-Contacts.vcf")}){Text("Choose destination")}},dismissButton={TextButton(onClick={exportConfirm=false;pendingExport?.fill(0);pendingExport=null}){Text("Cancel")}})
+ if(confirmDelete&&old!=null&&c!=null)AlertDialog(properties=captureDialogProperties,onDismissRequest={confirmDelete=false},title={Text("Permanently delete?")},text={Text(if(old!!.group)"Delete this group, not its contacts." else "Remove this contact from Radicale. This cannot be undone here.")},confirmButton={Button(onClick={val prior=old!!;confirmDelete=false;task{withContext(Dispatchers.IO){c.remove(book,prior)};old=null;draft=null;load(c,book)}}){Text("Delete")}},dismissButton={TextButton(onClick={confirmDelete=false}){Text("Cancel")}})
  }
  }
 }
