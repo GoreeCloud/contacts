@@ -18,6 +18,7 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 - Multiple phone/email fields, organization, notes, search and group filtering; refresh explicitly reads the server. ETag conditional changes reject stale writes/deletes.
 - No external cloud, analytics, credentials in source, third-party API calls, device contacts access or automatic device contact uploads.
 - GC UI source adoption: pinned upstream commit cc3e1042dcb13a1c821661ba232c734f230237b6, web tokens/components and native Material 3 Expressive adapter; MIT licenses retained. Existing Lagoon palette selected on both clients; visual/device acceptance pending.
+- First-party Contacts identity: pinned central Brand Assets commit 76ad94bd496440f67bfee89282d04e64db8821da; exact SVG for header and favicon and source-derived Android vector/adaptive launcher icon. Refreshed responsive directory and editor, native action menu and avatar list, persistent editor action row. Founder visual approval and physical launcher acceptance pending.
 
 ## Layout
 

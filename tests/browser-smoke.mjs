@@ -25,7 +25,7 @@ const server=http.createServer(async(req,res)=>{
   if(!req.url.startsWith('/dav/')){
    const p=req.url==='/'?'index.html':req.url.slice(1);
    if(!/^[a-zA-Z0-9_.\/-]+$/.test(p)||p.split('/').includes('..')){res.writeHead(404).end();return;}
-   const bytes=await fs.readFile(path.join(root,p));res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'text/html');res.end(bytes);return;
+   const bytes=await fs.readFile(path.join(root,p));res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'text/html');res.end(bytes);return;
   }
   if(req.headers.authorization!=='Basic '+Buffer.from('fixture:fixture-only').toString('base64')||req.headers['x-gc-contacts']!=='1'){res.writeHead(401).end();return;}
   const href=req.url.slice(4);
@@ -66,7 +66,23 @@ try{
  const has=s=>'!!document.body&&document.body.innerText.includes('+JSON.stringify(s)+')';
  await cdp('Page.enable');await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:download});
  await cdp('Page.navigate',{url:origin});await wait(has('Connect to your address books'));
+ await wait('document.querySelector(".brand-icon").complete&&document.querySelector(".brand-icon").naturalWidth===128');
+ assert.equal(await js('document.querySelector("link[rel=icon]").getAttribute("href")'),'/assets/contacts-icon.svg');
+ assert.equal(await js('getComputedStyle(document.documentElement).getPropertyValue("--gc-brand").trim()'),'#00697A');
+ await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});
+ await wait('getComputedStyle(document.documentElement).getPropertyValue("--gc-brand").trim()==="#8BE7F1"');
+ await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
+ await wait('getComputedStyle(document.documentElement).getPropertyValue("--gc-brand").trim()==="#00697A"');
+
+ await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false});
+ assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
+ await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has('No matching entries.'));
+ assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
+ await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false});
+ assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
+ await click('New contact');await wait(has('Create contact'));assert.ok(await js('getComputedStyle(document.querySelector(".navigation")).display==="none"&&document.documentElement.scrollWidth<=innerWidth'));
+ await click('Cancel');await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await click('New contact');await input('Name','Synthetic Contact');await input('Email addresses','fixture@example.invalid');await click('Save');await wait(has('Synthetic Contact'));assert.equal(cards.size,1);
  await click('New group');await input('Name','Synthetic Group');await js('document.querySelector("input[type=checkbox]").click()');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
  const group=[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.match(group.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:/);
@@ -135,7 +151,7 @@ try{
  failUid='bulk-failure';await chooseBulk();await click('Confirm bulk import');await wait(has('1 confirmed added, 0 existing UID skipped, 1 unconfirmed, 1 not attempted'));failUid=null;
  assert.equal(cards.size,5);assert.ok([...cards.values()].some(v=>v.raw.includes('UID:bulk-first')));assert.ok(![...cards.values()].some(v=>v.raw.includes('UID:bulk-last')));
  await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);
- console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, address and relationship add/edit/remove, selected-field sharing, bulk import/cancel/skip/partial failure, sign-out and empty storage.');
+ console.log('PASS Chromium: branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, address and relationship add/edit/remove, selected-field sharing, bulk import/cancel/skip/partial failure, sign-out and empty storage.');
 }finally{
  if(socket)socket.close();if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}
  await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});
