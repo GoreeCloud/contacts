@@ -21,3 +21,12 @@ test("metadata changes preserve fields, skip no-ops and stop on first failure",a
  assert.equal(managePlan([all[0]],all,"unfavorite")[0].next.favorite,false);
  assert.equal(managePlan([all[1]],all,"archive")[0].next.archived,true);
 });
+
+test("restoration preserves archive state and rejects wrong scope",()=>{
+ const a={...c("a"),archived:true}, t={...a,trashed:true};
+ assert.deepEqual(managePlan([t],[t],"restore")[0].next,a);
+ assert.deepEqual(managePlan([a],[a],"unarchive")[0].next,{...a,archived:false});
+ assert.throws(()=>managePlan([t],[t],"unarchive"));
+ assert.throws(()=>managePlan([a],[a],"favorite"));
+ assert.throws(()=>managePlan([t],[{...t,etag:"new"}],"restore"));
+});
