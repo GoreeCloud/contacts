@@ -1,7 +1,7 @@
 package com.goreecloud.contacts.dav
 
 import java.util.UUID
-data class Card(val uid:String="", val name:String="", val email:List<String> = emptyList(), val phone:List<String> = emptyList(), val org:String="", val note:String="", val group:Boolean=false, val members:List<String> = emptyList(), val raw:String="", val href:String="", val etag:String="",val nickname:String="",val title:String="",val websites:List<String> = emptyList(),val birthday:String="",val anniversary:String="",val favorite:Boolean=false,val archived:Boolean=false,val addresses:List<PostalAddress> = emptyList(),val relationships:List<Relationship> = emptyList(),val unsupportedAddresses:Int=0,val unsupportedRelationships:Int=0,val photoEdit:String?=null,val phoneEdits:List<LabeledValue>?=null,val emailEdits:List<LabeledValue>?=null,val nameEdit:NameParts?=null)
+data class Card(val uid:String="", val name:String="", val email:List<String> = emptyList(), val phone:List<String> = emptyList(), val org:String="", val note:String="", val group:Boolean=false, val members:List<String> = emptyList(), val raw:String="", val href:String="", val etag:String="",val nickname:String="",val title:String="",val websites:List<String> = emptyList(),val birthday:String="",val anniversary:String="",val favorite:Boolean=false,val archived:Boolean=false,val addresses:List<PostalAddress> = emptyList(),val relationships:List<Relationship> = emptyList(),val unsupportedAddresses:Int=0,val unsupportedRelationships:Int=0,val photoEdit:String?=null,val phoneEdits:List<LabeledValue>?=null,val emailEdits:List<LabeledValue>?=null,val nameEdit:NameParts?=null,val trashed:Boolean=false)
 object Cards {
     fun lines(raw:String)=raw.replace(Regex("\\r?\\n[ \\t]"),"").split(Regex("\\r?\\n")).filter { it.isNotEmpty() }
     fun key(s:String)=s.substringBefore(':').substringBefore(';').substringAfterLast('.').uppercase()
@@ -40,7 +40,7 @@ object Cards {
                 added.add("URL:"+v)
             }
         }
-        for((k,flags) in mapOf("X-GOREECLOUD-FAVORITE" to (previous.favorite to data.favorite),"X-GOREECLOUD-ARCHIVED" to (previous.archived to data.archived))){
+        for((k,flags) in mapOf("X-GOREECLOUD-FAVORITE" to (previous.favorite to data.favorite),"X-GOREECLOUD-ARCHIVED" to (previous.archived to data.archived),"X-GOREECLOUD-TRASHED" to (previous.trashed to data.trashed))){
             if(flags.first!=flags.second){changed.add(k);if(flags.second)added.add(k+":TRUE")}
         }
         return changed to added
@@ -48,7 +48,7 @@ object Cards {
     fun parse(raw:String,href:String="",etag:String=""):Card {
         fun v(k:String)=values(raw,k)
         val details=Details.parse(raw)
-        return Card(v("UID").firstOrNull().orEmpty(),v("FN").firstOrNull()?: "(Unnamed)",v("EMAIL"),v("TEL"),v("ORG").firstOrNull().orEmpty(),v("NOTE").firstOrNull().orEmpty(),v("KIND").contains("group")||v("X-ADDRESSBOOKSERVER-KIND").contains("group"),(v("MEMBER")+v("X-ADDRESSBOOKSERVER-MEMBER")).map{it.replaceFirst(Regex("^urn:uuid:",RegexOption.IGNORE_CASE),"")},raw,href,etag,nickname=v("NICKNAME").firstOrNull().orEmpty(),title=v("TITLE").firstOrNull().orEmpty(),websites=v("URL"),birthday=displayDate(v("BDAY").firstOrNull().orEmpty()),anniversary=displayDate((v("ANNIVERSARY")+v("X-GOREECLOUD-ANNIVERSARY")).firstOrNull().orEmpty()),favorite=v("X-GOREECLOUD-FAVORITE").contains("TRUE"),archived=v("X-GOREECLOUD-ARCHIVED").contains("TRUE"),addresses=details.addresses,relationships=details.relationships,unsupportedAddresses=details.unsupportedAddresses,unsupportedRelationships=details.unsupportedRelationships)
+        return Card(v("UID").firstOrNull().orEmpty(),v("FN").firstOrNull()?: "(Unnamed)",v("EMAIL"),v("TEL"),v("ORG").firstOrNull().orEmpty(),v("NOTE").firstOrNull().orEmpty(),v("KIND").contains("group")||v("X-ADDRESSBOOKSERVER-KIND").contains("group"),(v("MEMBER")+v("X-ADDRESSBOOKSERVER-MEMBER")).map{it.replaceFirst(Regex("^urn:uuid:",RegexOption.IGNORE_CASE),"")},raw,href,etag,nickname=v("NICKNAME").firstOrNull().orEmpty(),title=v("TITLE").firstOrNull().orEmpty(),websites=v("URL"),birthday=displayDate(v("BDAY").firstOrNull().orEmpty()),anniversary=displayDate((v("ANNIVERSARY")+v("X-GOREECLOUD-ANNIVERSARY")).firstOrNull().orEmpty()),favorite=v("X-GOREECLOUD-FAVORITE").contains("TRUE"),archived=v("X-GOREECLOUD-ARCHIVED").contains("TRUE"),addresses=details.addresses,relationships=details.relationships,unsupportedAddresses=details.unsupportedAddresses,unsupportedRelationships=details.unsupportedRelationships,trashed=v("X-GOREECLOUD-TRASHED").contains("TRUE"))
     }
     private fun fold(s:String):String {
         val result=StringBuilder(); var n=0

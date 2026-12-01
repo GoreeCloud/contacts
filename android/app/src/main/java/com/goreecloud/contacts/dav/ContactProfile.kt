@@ -59,22 +59,23 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun ContactProfile(card:Card,groups:List<Card>,contacts:List<Card>,busy:Boolean,onBack:()->Unit,onEdit:()->Unit,onShare:()->Unit,onDelete:()->Unit,onFavorite:()->Unit,onArchive:()->Unit,onMember:(Card)->Unit,onGroup:(Card)->Unit,onAction:(String,String)->Unit,canShare:Boolean){
+@Composable internal fun ContactProfile(card:Card,groups:List<Card>,contacts:List<Card>,busy:Boolean,onBack:()->Unit,onEdit:()->Unit,onShare:()->Unit,onDelete:()->Unit,onRestore:()->Unit,onFavorite:()->Unit,onArchive:()->Unit,onMember:(Card)->Unit,onGroup:(Card)->Unit,onAction:(String,String)->Unit,canShare:Boolean){
     var more by remember(card.href){mutableStateOf(false)}
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onBack,enabled=!busy){GcGlyph(R.drawable.gc_arrow_left,"Back to directory")}
             Text(if(card.group)"Group" else "Contact",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-            IconButton(onClick=onEdit,enabled=!busy){GcGlyph(R.drawable.gc_edit,"Edit")}
+            if(!card.trashed)IconButton(onClick=onEdit,enabled=!busy){GcGlyph(R.drawable.gc_edit,"Edit")}
             Box{
                 IconButton(onClick={more=true},enabled=!busy){GcGlyph(R.drawable.gc_more,"More contact actions")}
                 DropdownMenu(expanded=more,onDismissRequest={more=false}){
-                    if(!card.group){
+                    if(!card.group&&!card.trashed){
                         DropdownMenuItem(text={Text(if(card.favorite)"Remove from favorites" else "Add to favorites")},onClick={more=false;onFavorite()})
                         DropdownMenuItem(text={Text(if(card.archived)"Restore contact" else "Archive contact")},onClick={more=false;onArchive()})
                         DropdownMenuItem(text={Text("Share selected fields")},enabled=canShare,onClick={more=false;onShare()})
                     }
-                    DropdownMenuItem(text={Text("Delete permanently",color=MaterialTheme.colorScheme.error)},onClick={more=false;onDelete()})
+                    if(card.trashed)DropdownMenuItem(text={Text("Restore from Trash")},onClick={more=false;onRestore()})
+                    DropdownMenuItem(text={Text(if(card.group||card.trashed)"Delete permanently" else "Move to Trash",color=MaterialTheme.colorScheme.error)},onClick={more=false;onDelete()})
                 }
             }
         }
@@ -85,8 +86,9 @@ import androidx.compose.ui.unit.dp
                     Text(card.name.ifBlank{"Unnamed contact"},style=MaterialTheme.typography.headlineMedium,textAlign=TextAlign.Center)
                     val description=if(card.group)"${card.members.size} members" else listOf(card.title,card.org).filter{it.isNotBlank()}.joinToString(" · ")
                     if(description.isNotBlank())Text(description,style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    if(card.archived)Text("Archived",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                    if(!card.group){
+                    if(card.trashed)Text("In Trash",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.error)
+                    else if(card.archived)Text("Archived",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+                    if(card.trashed){Button(onClick=onRestore,enabled=!busy){Text("Restore from Trash")}}else if(!card.group){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             FilledTonalButton(onClick=onFavorite,enabled=!busy,modifier=Modifier.weight(1f)){Text(if(card.favorite)"★ Favorited" else "☆ Favorite")}
                             FilledTonalButton(onClick=onShare,enabled=!busy&&canShare,modifier=Modifier.weight(1f)){GcGlyph(R.drawable.gc_share,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Share")}
@@ -96,10 +98,12 @@ import androidx.compose.ui.unit.dp
             }
             if(card.group){
                 ProfileSection("Members"){
-                    val members=contacts.filter{it.uid in card.members}
+                    val members=contacts.filter{it.uid in card.members&&!it.trashed}
+                    val hidden=contacts.count{it.uid in card.members&&it.trashed}
+                    if(hidden>0)Text("$hidden member(s) in Trash; references retained.",style=MaterialTheme.typography.bodySmall)
                     if(members.isEmpty())Text("No available members")
                     members.forEach{member->ContactListRow(member,enabled=!busy,onClick={onMember(member)})}
-                    val unresolved=card.members.toSet()-members.map{it.uid}.toSet()
+                    val unresolved=card.members.toSet()-contacts.map{it.uid}.toSet()
                     if(unresolved.isNotEmpty())Text("${unresolved.size} unresolved member references retained",style=MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick={onGroup(card)},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("View group directory")}
                 }
@@ -111,7 +115,7 @@ import androidx.compose.ui.unit.dp
                         ProfileValue(if(row.editable&&row.type.isNotEmpty())LabeledValues.label(row.type)+" phone" else "Phone",value)
                         if(row.preferred)Text("Preferred",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
                         val valid=ContactPresentation.dialNumber(value)!=null
-                        if(valid)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        if(valid&&!card.trashed)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             OutlinedButton(onClick={onAction("call",value)},enabled=!busy){Text("Call")}
                             OutlinedButton(onClick={onAction("sms",value)},enabled=!busy){Text("Message")}
                         }
@@ -120,9 +124,9 @@ import androidx.compose.ui.unit.dp
                         val value=row.value
                         ProfileValue(if(row.editable&&row.type.isNotEmpty())LabeledValues.label(row.type)+" email" else "Email",value)
                         if(row.preferred)Text("Preferred",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
-                        if(ContactPresentation.emailAddress(value)!=null)OutlinedButton(onClick={onAction("email",value)},enabled=!busy){Text("Compose email")}
+                        if(!card.trashed&&ContactPresentation.emailAddress(value)!=null)OutlinedButton(onClick={onAction("email",value)},enabled=!busy){Text("Compose email")}
                     }
-                    if(card.phone.any{ContactPresentation.dialNumber(it)!=null}||card.email.any{ContactPresentation.emailAddress(it)!=null})Text("Opens a chosen device app. Nothing is sent automatically.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(!card.trashed&&(card.phone.any{ContactPresentation.dialNumber(it)!=null}||card.email.any{ContactPresentation.emailAddress(it)!=null}))Text("Opens a chosen device app. Nothing is sent automatically.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if(listOf(card.nickname,card.title,card.org,card.birthday,card.anniversary).any{it.isNotBlank()}||card.websites.any{it.isNotBlank()}){
                     ProfileSection("Profile"){

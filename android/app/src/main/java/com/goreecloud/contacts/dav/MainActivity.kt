@@ -190,7 +190,7 @@ class MainActivity:ComponentActivity(){
       Text("Contacts",style=if(client==null)MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall)
       if(client==null)Text("Private address books · Radicale",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
-   if(client!=null)IconButton(enabled=!busy&&!choosingImport,onClick={settingsOpen=true}){GcGlyph(R.drawable.gc_settings,"Settings")}
+   if(client!=null)TextButton(enabled=!busy&&!choosingImport,onClick={settingsOpen=true}){GcGlyph(R.drawable.gc_settings,null,Modifier.size(20.dp));Spacer(Modifier.width(4.dp));Text("Settings")}
  }
 
  if(message.isNotEmpty())Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){Text(message,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
@@ -214,7 +214,7 @@ class MainActivity:ComponentActivity(){
     onBack={settingsOpen=false},onRefresh={task{
        val fresh=withContext(Dispatchers.IO){c.books()};books=fresh;val target=fresh.firstOrNull{it.href==book}?.href?:fresh.firstOrNull()?.href.orEmpty();load(c,target)
     }},onCreateBook={settingsOpen=false;newBook=true},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},
-    onDuplicates={filter="all";mode="duplicates";query="";settingsOpen=false},onSignOut={signOut()})
+    onDuplicates={filter="all";mode="duplicates";query="";settingsOpen=false},onTrash={filter="trash";mode="any";query="";settingsOpen=false},onSignOut={signOut()})
  }else if(draft!=null){
    val data=draft!!
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -264,7 +264,7 @@ class MainActivity:ComponentActivity(){
 
    if(data.group){
       Text("Group members")
-      contacts.filter{it.uid.isNotEmpty()}.forEach{member->Row{Checkbox(checked=member.uid in data.members,onCheckedChange={yes->draft=data.copy(members=if(yes)data.members+member.uid else data.members-member.uid)},enabled=!busy);Text(member.name+(if(member.archived)" (archived)" else ""),Modifier.padding(top=12.dp))}}
+      contacts.filter{it.uid.isNotEmpty()}.forEach{member->Row{Checkbox(checked=member.uid in data.members,onCheckedChange={yes->draft=data.copy(members=if(yes)data.members+member.uid else data.members-member.uid)},enabled=!busy&&!member.trashed);Text(member.name+(if(member.trashed)" (in Trash)" else if(member.archived)" (archived)" else ""),Modifier.padding(top=12.dp))}}
    }else{
       LabeledValueEditor("TEL","Phone","phone number",LabeledValues.rows(data,"TEL"),KeyboardType.Phone,!busy){draft=data.copy(phoneEdits=it)}
       LabeledValueEditor("EMAIL","Email","email address",LabeledValues.rows(data,"EMAIL"),KeyboardType.Email,!busy){draft=data.copy(emailEdits=it)}
@@ -310,7 +310,7 @@ class MainActivity:ComponentActivity(){
       }
    }
    if(old!=null&&!data.group)OutlinedButton(enabled=!busy&&pendingExport==null,onClick={shareFields=ShareFields()}){Text("Prepare contact share")}
-   if(old!=null)OutlinedButton(enabled=!busy,onClick={confirmDelete=true}){Text("Delete permanently")}
+   if(old!=null)OutlinedButton(enabled=!busy,onClick={confirmDelete=true}){Text(if(data.group)"Delete permanently" else "Move to Trash")}
    }
    TextButton(enabled=!busy,onClick={cancelEdit()},modifier=Modifier.align(Alignment.CenterHorizontally)){Text("Cancel")}
  }else if(old!=null){
@@ -321,6 +321,11 @@ class MainActivity:ComponentActivity(){
       onEdit={draft=saved},
       onShare={shareFields=ShareFields()},
       onDelete={confirmDelete=true},
+      onRestore={task{
+          withContext(Dispatchers.IO){c.save(book,saved.copy(trashed=false),saved)}
+          filter=if(saved.archived)"archive" else "all";mode="any";query="";old=null;load(c,book)
+          message="Contact restored."
+      }},
       onFavorite={task{
           withContext(Dispatchers.IO){c.save(book,saved.copy(favorite=!saved.favorite),saved)}
           old=null;load(c,book);old=entries.firstOrNull{it.href==saved.href}
@@ -369,7 +374,8 @@ class MainActivity:ComponentActivity(){
                exportCount=fresh.size;exportConfirm=true
             }})
             HorizontalDivider()
-            DropdownMenuItem(text={Text("Privacy settings")},leadingIcon={GcGlyph(R.drawable.gc_shield,null)},onClick={showActions=false;settingsOpen=true})
+            DropdownMenuItem(text={Text("Trash")},leadingIcon={GcGlyph(R.drawable.gc_folder,null)},onClick={showActions=false;filter="trash";mode="any";query=""})
+            DropdownMenuItem(text={Text("Settings")},leadingIcon={GcGlyph(R.drawable.gc_shield,null)},onClick={showActions=false;settingsOpen=true})
             DropdownMenuItem(text={Text("Sign out")},leadingIcon={GcGlyph(R.drawable.gc_arrow_left,null)},onClick={showActions=false;signOut()})
          }
       }
@@ -380,9 +386,10 @@ class MainActivity:ComponentActivity(){
       TextField(query,{query=it},colors=TextFieldDefaults.colors(focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedContainerColor=MaterialTheme.colorScheme.surface,focusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent,unfocusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent),placeholder={Text(if(filter=="groups")"Search groups" else "Search contacts")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy,shape=RoundedCornerShape(28.dp),leadingIcon={GcGlyph(R.drawable.gc_search,null)},trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""},enabled=!busy){GcGlyph(R.drawable.gc_close,"Clear search")}})
       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
          Column(Modifier.weight(1f)){
-            Text(when(filter){"groups"->"Groups";"favorites"->"Favorites";"archive"->"Archived";"all"->"All contacts";else->groups.find{"g:"+it.href==filter}?.name?:"Group members"},style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(when(filter){"groups"->"Groups";"favorites"->"Favorites";"archive"->"Archived";"trash"->"Trash";"all"->"All contacts";else->groups.find{"g:"+it.href==filter}?.name?:"Group members"},style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(if(!directoryLoaded)if(busy)"Loading…" else "Not loaded" else "${shown.size} "+if(filter=="groups")if(shown.size==1)"group" else "groups" else if(shown.size==1)"contact" else "contacts",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
          }
+         if(filter=="trash")TextButton(onClick={filter="all";mode="any";query=""},enabled=!busy){Text("Contacts")}
          if(filter.startsWith("g:"))TextButton(onClick={filter="groups";mode="any";query=""},enabled=!busy){Text("Groups")}
          var showOptions by remember{mutableStateOf(false)}
          val modes=listOf("any" to "All entries","phone" to "With phone","email" to "With email","duplicates" to "Possible duplicates ($duplicateCount)")
@@ -390,7 +397,7 @@ class MainActivity:ComponentActivity(){
          Box{
            IconButton(onClick={showOptions=true},enabled=!busy){GcGlyph(R.drawable.gc_filter,"Filter and sort")}
            DropdownMenu(expanded=showOptions,onDismissRequest={showOptions=false}){
-             if(filter!="groups"){
+             if(filter!="groups"&&filter!="trash"){
                modes.forEach{(id,label)->DropdownMenuItem(text={Text((if(mode==id)"✓  " else "")+label)},onClick={mode=id;showOptions=false})}
                HorizontalDivider()
              }
@@ -410,8 +417,8 @@ class MainActivity:ComponentActivity(){
                Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(56.dp)){
                   Box(contentAlignment=Alignment.Center){GcGlyph(if(filter=="groups")R.drawable.gc_users else R.drawable.gc_user,null,Modifier.size(32.dp))}
                }
-               Text(if(query.isNotBlank())"No matching entries" else when(filter){"favorites"->"No favorites yet";"archive"->"No archived contacts";"groups"->"No groups yet";else->"No contacts in this book"},style=MaterialTheme.typography.titleMedium,textAlign=TextAlign.Center)
-               Text(if(query.isNotBlank())"Try another name or number." else when(filter){"favorites"->"Open a contact and mark it as a favorite.";"archive"->"Archived contacts will appear here.";"groups"->"Create a group to organize contacts.";else->"Create a contact or import a vCard into the selected address book."},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
+               Text(if(query.isNotBlank())"No matching entries" else when(filter){"favorites"->"No favorites yet";"archive"->"No archived contacts";"trash"->"Trash is empty";"groups"->"No groups yet";else->"No contacts in this book"},style=MaterialTheme.typography.titleMedium,textAlign=TextAlign.Center)
+               Text(if(query.isNotBlank())"Try another name or number." else when(filter){"favorites"->"Open a contact and mark it as a favorite.";"archive"->"Archived contacts will appear here.";"trash"->"Contacts moved to Trash can be restored here.";"groups"->"Create a group to organize contacts.";else->"Create a contact or import a vCard into the selected address book."},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
                if(!busy&&query.isBlank()&&mode=="any"&&filter=="all"){
                   Button(onClick={old=null;draft=Card()}){GcGlyph(R.drawable.gc_plus,null,Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("New contact")}
                   TextButton(onClick={importBook=book;choosingImport=true;try{importLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}},enabled=!choosingImport&&pendingImport==null&&pendingBatch==null){Text("Import vCard")}
@@ -427,14 +434,14 @@ class MainActivity:ComponentActivity(){
                ContactListRow(item,enabled=!busy,onClick={old=item;draft=null})
             }
          }
-         if(!busy&&directoryLoaded&&!(shown.isEmpty()&&query.isBlank()&&mode=="any"&&filter=="all"))ExtendedFloatingActionButton(onClick={if(filter=="groups"){old=null;draft=Card(group=true)}else{old=null;draft=Card()}},modifier=Modifier.align(Alignment.BottomEnd).padding(end=4.dp,bottom=8.dp).semantics{contentDescription=if(filter=="groups")"New group" else "New contact"},icon={GcGlyph(R.drawable.gc_plus,null)},text={Text(if(filter=="groups")"New group" else "New contact")})
+         if(!busy&&filter!="trash"&&directoryLoaded&&!(shown.isEmpty()&&query.isBlank()&&mode=="any"&&filter=="all"))ExtendedFloatingActionButton(onClick={if(filter=="groups"){old=null;draft=Card(group=true)}else{old=null;draft=Card()}},modifier=Modifier.align(Alignment.BottomEnd).padding(end=4.dp,bottom=8.dp).semantics{contentDescription=if(filter=="groups")"New group" else "New contact"},icon={GcGlyph(R.drawable.gc_plus,null)},text={Text(if(filter=="groups")"New group" else "New contact")})
       }
       GoreeFloatingNavigationBar(destinations=listOf(
          GoreeDestination("all","Contacts"){GcGlyph(R.drawable.gc_user,null)},
          GoreeDestination("favorites","Favorites"){GcGlyph(R.drawable.gc_sparkle,null)},
          GoreeDestination("groups","Groups"){GcGlyph(R.drawable.gc_users,null)},
          GoreeDestination("archive","Archive"){GcGlyph(R.drawable.gc_folder,null)}
-      ),selectedId=if(filter.startsWith("g:"))"groups" else filter,onDestinationSelected={id->if(!busy){filter=id;mode="any";query=""}})
+      ),selectedId=if(filter.startsWith("g:"))"groups" else if(filter=="trash")"all" else filter,onDestinationSelected={id->if(!busy){filter=id;mode="any";query=""}})
    }
    if(newBook)AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)newBook=false},title={Text("Create address book")},text={OutlinedTextField(bookName,{bookName=it},label={Text("Name")})},confirmButton={Button(enabled=!busy&&bookName.isNotBlank(),onClick={task{val b=withContext(Dispatchers.IO){c.createBook(bookName)};books=withContext(Dispatchers.IO){c.books()};newBook=false;bookName="";filter="all";load(c,b)}}){Text("Create")}},dismissButton={TextButton(onClick={newBook=false},enabled=!busy){Text("Cancel")}})
  }
@@ -472,8 +479,18 @@ class MainActivity:ComponentActivity(){
     val (target,card)=pendingImport!!
     AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)pendingImport=null},title={Text("Import contact?")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Address book: "+(books.find{it.href==target}?.name?:target));Text(card.name);Text(card.email.joinToString(", ").ifEmpty{"No email"});Text(card.phone.joinToString(", ").ifEmpty{"No phone"});Text("All supplied fields, including private notes and metadata, will be sent to Radicale. Existing UID matches are rejected; no overwrite.")}},confirmButton={Button(enabled=!busy&&target==book,onClick={task{withContext(Dispatchers.IO){c.importCard(target,card)};pendingImport=null;filter="all";mode="any";query="";load(c,target);message="Contact imported."}}){Text("Import contact")}},dismissButton={TextButton(enabled=!busy,onClick={pendingImport=null}){Text("Cancel")}})
  }
- if(exportConfirm)AlertDialog(properties=captureDialogProperties,onDismissRequest={exportConfirm=false;pendingExport?.fill(0);pendingExport=null},title={Text("Export address book?")},text={Text("Export "+exportCount+" vCards including groups and private fields. The file is unencrypted; choose a private destination.")},confirmButton={Button(onClick={exportConfirm=false;exportLauncher.launch("GoreeCloud-Contacts.vcf")}){Text("Choose destination")}},dismissButton={TextButton(onClick={exportConfirm=false;pendingExport?.fill(0);pendingExport=null}){Text("Cancel")}})
- if(confirmDelete&&old!=null&&c!=null)AlertDialog(properties=captureDialogProperties,onDismissRequest={confirmDelete=false},title={Text("Permanently delete?")},text={Text(if(old!!.group)"Delete this group, not its contacts." else "Remove this contact from Radicale. This cannot be undone here.")},confirmButton={Button(onClick={val prior=old!!;confirmDelete=false;task{withContext(Dispatchers.IO){c.remove(book,prior)};old=null;draft=null;load(c,book)}}){Text("Delete")}},dismissButton={TextButton(onClick={confirmDelete=false}){Text("Cancel")}})
+ if(exportConfirm)AlertDialog(properties=captureDialogProperties,onDismissRequest={exportConfirm=false;pendingExport?.fill(0);pendingExport=null},title={Text("Export address book?")},text={Text("Export "+exportCount+" vCards including groups, Trash and private fields. The file is unencrypted; choose a private destination.")},confirmButton={Button(onClick={exportConfirm=false;exportLauncher.launch("GoreeCloud-Contacts.vcf")}){Text("Choose destination")}},dismissButton={TextButton(onClick={exportConfirm=false;pendingExport?.fill(0);pendingExport=null}){Text("Cancel")}})
+ if(confirmDelete&&old!=null&&c!=null){
+    val prior=old!!
+    val permanent=prior.group||prior.trashed
+    AlertDialog(properties=captureDialogProperties,onDismissRequest={confirmDelete=false},
+       title={Text(if(permanent)"Permanently delete?" else "Move to Trash?")},
+       text={Text(if(prior.group)"Delete this group, not its contacts." else if(permanent)"Remove this contact from Radicale permanently. Group references may remain. This cannot be undone here." else "Hide this contact from normal GoreeCloud directories. Restore it from Trash at any time. Other CardDAV clients may still display it.")},
+       confirmButton={Button(enabled=!busy,onClick={confirmDelete=false;task{
+          withContext(Dispatchers.IO){if(permanent)c.remove(book,prior) else c.save(book,prior.copy(trashed=true),prior)}
+          old=null;draft=null;load(c,book);message=if(permanent)"Deleted permanently." else "Moved to Trash."
+       }}){Text(if(permanent)"Delete permanently" else "Move to Trash")}},dismissButton={TextButton(onClick={confirmDelete=false}){Text("Cancel")}})
+ }
  }
  }
 }
