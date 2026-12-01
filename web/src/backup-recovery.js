@@ -2,6 +2,7 @@ import {open,MAX_BYTES} from "./offline-envelope.js";
 import {readCard} from "./import.js";
 import {unfold,key,values} from "./cards.js";
 import {BULK_COUNT,BULK_LIMIT} from "./bulk.js";
+import {parseGroup} from "./group-recovery.js";
 export const MAX_FILE=MAX_BYTES+48,MAX_RECORDS=500;
 export async function unlockBackup(envelope,password){
  let plain;try{plain=await open(envelope,password);}catch{throw Error("Unsupported backup, wrong passphrase or damaged file.");}
@@ -11,7 +12,7 @@ export function parseBackup(bytes){
  if(!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_BYTES)throw Error("Unsupported backup size.");
  let raw;try{raw=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}catch{throw Error("Unsupported backup encoding.");}
  if(raw.includes("\0")||/\r(?!\n)/.test(raw))throw Error("Unsupported backup control characters.");
- const contacts=[],uids=new Set(),encoder=new TextEncoder();let groups=0,unsupported=0,count=0,current=null;
+ const contacts=[],groupCards=[],uids=new Set(),encoder=new TextEncoder();let groups=0,unsupported=0,count=0,current=null;
  // Iterate lines without allocating an array for an arbitrarily large number of line breaks.
  for(let pos=0;pos<=raw.length;){
   const next=raw.indexOf("\n",pos),end=next<0?raw.length:next;
@@ -28,10 +29,10 @@ export function parseBackup(bytes){
   if(uid.length!==1||!uid[0].trim()||uids.has(uid[0]))throw Error("Unsupported backup: missing or repeated UID.");
   uids.add(uid[0]);
   const kinds=[...values(record,"KIND"),...values(record,"X-ADDRESSBOOKSERVER-KIND")];
-  if(kinds.some(k=>k.toLowerCase()==="group")||lines.some(l=>["MEMBER","X-ADDRESSBOOKSERVER-MEMBER"].includes(key(l)))){groups++;continue;}
+  if(kinds.some(k=>k.toLowerCase()==="group")||lines.some(l=>["MEMBER","X-ADDRESSBOOKSERVER-MEMBER"].includes(key(l)))){groups++;try{groupCards.push(parseGroup(record));}catch{}continue;}
   const data=encoder.encode(record);try{contacts.push(readCard(data));}catch{unsupported++;}finally{data.fill(0);}
  }
  if(current!==null||!count)throw Error("Unsupported incomplete or empty backup.");
- return {contacts,groups,unsupported};
+ return {contacts,groups,unsupported,groupCards};
 }
 export function withinRecoveryLimits(cards){return cards.length>0&&cards.length<=BULK_COUNT&&cards.reduce((n,c)=>n+new TextEncoder().encode(c.raw).length,0)<=BULK_LIMIT;}

@@ -1,6 +1,6 @@
 # GoreeCloud Contacts
 
-Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.26 development preview — not a production release.**
+Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.27 development preview — not a production release.**
 
 ## Implemented
 
@@ -65,4 +65,6 @@ MIPS: GC UI adopted from pinned source; Radicale remains data authority (Mesh); 
 
 **Encrypted backup:** Android Actions/Settings and web Settings offer an explicit passphrase-confirmed, fresh full-address-book export to `.gccbackup` using the interoperable authenticated envelope. No automatic storage; recovery supports missing individual contacts only; keep the unique passphrase separately. Plain vCard export remains available.
 
-**Encrypted recovery:** Settings can unlock a .gccbackup locally and preview missing supported individual contacts, existing UID matches, and excluded groups/unsupported records. Confirm only reviewed missing contacts, up to 50/4 MiB, with fresh UID recheck and conditional creates. Preview maximum 500 records/16 MiB plaintext. No group recreation, overwrites, automatic writes or full address-book restore guarantee.
+**Encrypted recovery:** Settings can unlock a .gccbackup locally and preview missing supported individual contacts, existing UID matches, and excluded groups/unsupported records. Confirm only reviewed missing contacts, up to 50/4 MiB, with fresh UID recheck and conditional creates. Preview maximum 500 records/16 MiB plaintext. No overwrites, automatic writes or full address-book restore guarantee. Simple groups can be restored separately after all member contacts are active in the selected book.
+
+**Guarded group recovery:** A separate per-group preview supports ordinary vCard 3 legacy and vCard 4 standard group records (64 KiB, at most 50 members). Existing UIDs, missing/inactive/ambiguous members, weak revisions and unsupported group metadata are blocked. Each group requires explicit confirmation, fresh member revision validation, a conditional create, and readback of UID/name/membership. No member contact is written. Member records can still change after preflight; this is not a multi-resource transaction. Reopen the backup after individual recovery or conflicts.

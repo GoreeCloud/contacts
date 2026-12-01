@@ -153,3 +153,11 @@ Local 0.1.24 candidate verification: 57 Android, 47 web and six gateway tests pa
 Actual compiled Kotlin/JVM seal → Web Crypto open and Web Crypto seal → Kotlin/JVM open succeeded with both ASCII and Unicode passphrases and synthetic Unicode contact bytes. Added cross-generated ciphertext regression vectors to both existing unit test suites. No real data or authentication credentials used. Android device-provider acceptance remains pending.
 
 Local regression: 58 Android unit tests, 48 web unit tests, six gateway tests, full synthetic Chromium acceptance, web production compilation and Android debug build passed. Compose staging qualification is separate.
+
+
+## 0.1.27 guarded group recovery candidate (2026-12-01)
+
+- Review one group at a time, only after its member UIDs resolve uniquely to active individual contacts in the selected address book with strong revisions. Revalidate the same member identities, raw records and revisions before a deterministic-path conditional create; never mutate member contacts or existing group records. Verify group identity/name/membership by a fresh read; conflicts or uncertain outcomes require fresh preview.
+- Separate strict parser permits ordinary vCard 3.0 legacy or vCard 4.0 standard group records (64 KiB, 50 members) and basic unparameterized metadata. Unknown properties, mixed group formats, nested or duplicate members, missing/ambiguous/inactive members and weak revisions are blocked. Group recovery is not a transaction across resources; another client can change a member after preflight.
+- VPS Mesh isolated Radicale 3.9.2 container (existing image SHA-256 8e10141778141cc53eacfa77101e37f6476ef9b90e87e74069588e62a01f68df), nonroot, read-only root filesystem, tmpfs only, no external network or host ports, synthetic account/collection: both formats returned create 201/read 200, exact UID/name/member reference retained, same-path conditional create rejected with 412, same-UID different-path create rejected with 409; original member bytes and ETag unchanged. Container removed after test. Production data untouched. First isolated launch using the wrong interpreter path failed; corrected to the image's /app/bin/python entrypoint.
+- Hosted browser acceptance and handset testing remain separate release gates.
