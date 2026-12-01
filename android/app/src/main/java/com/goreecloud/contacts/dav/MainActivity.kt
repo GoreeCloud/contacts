@@ -2,6 +2,11 @@ package com.goreecloud.contacts.dav
 
 import android.os.Bundle
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import com.goreecloud.ui.material3.GoreeDestination
+import com.goreecloud.ui.material3.GoreeFloatingNavigationBar
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,7 +22,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -25,6 +29,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
@@ -71,6 +77,7 @@ class MainActivity:ComponentActivity(){
  var importBook by remember{mutableStateOf("")}
  var old by remember{mutableStateOf<Card?>(null)};var draft by remember{mutableStateOf<Card?>(null)}
  var bookName by remember{mutableStateOf("")};var newBook by remember{mutableStateOf(false)}
+ var discardEdit by remember{mutableStateOf(false)}
  var confirmDelete by remember{mutableStateOf(false)};var message by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
  val scope=rememberCoroutineScope()
  fun task(block:suspend ()->Unit){if(busy)return;busy=true;message="";scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){message=e.message?.takeIf{it.startsWith("CardDAV")||it.startsWith("Sign-in")||it.startsWith("Contact changed")||it.startsWith("Enter ")||it.startsWith("Unsupported")||it.startsWith("This vCard UID")}?:"Request failed. Refresh before retrying."}finally{busy=false}}}
@@ -107,15 +114,34 @@ class MainActivity:ComponentActivity(){
  val contacts=entries.filter{!it.group};val groups=entries.filter{it.group}
  val shown=remember(entries,query,filter,mode,sort){Directory.select(entries,query,filter,mode,sort)}
  val duplicateCount=remember(entries){Directory.duplicates(entries).size}
+ val directoryScroll=androidx.compose.foundation.lazy.rememberLazyListState()
+ LaunchedEffect(book,filter,query,mode,sort){directoryScroll.requestScrollToItem(0)}
+ fun cancelEdit(){
+    val current=draft?:return
+    if(current!=(old?:Card(group=current.group)))discardEdit=true else draft=null
+ }
+ BackHandler(enabled=draft!=null||old!=null){if(!busy){if(draft!=null)cancelEdit() else old=null}}
+ fun launchContactAction(action:String,value:String){
+    val target=when(action){"call","sms"->ContactPresentation.dialNumber(value);"email"->ContactPresentation.emailAddress(value);else->null}
+    if(target==null){message="Unsupported contact address.";return}
+    val intent=when(action){
+       "call"->Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",target,null))
+       "sms"->Intent(Intent.ACTION_SENDTO,Uri.fromParts("smsto",target,null))
+       else->Intent(Intent.ACTION_SENDTO,Uri.fromParts("mailto",target,null))
+    }
+    try{context.startActivity(Intent.createChooser(intent,when(action){"call"->"Open dialer";"sms"->"Open messaging app";else->"Open email app"}))}
+    catch(_:Exception){message="No compatible app is available."}
+ }
+
 
  Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
- Column(Modifier.safeDrawingPadding().padding(16.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)){
- Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-   Image(painterResource(R.drawable.contacts_icon),contentDescription=null,modifier=Modifier.size(52.dp))
+ Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+ if(client==null||old==null&&draft==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+   Image(painterResource(R.drawable.contacts_icon),contentDescription=null,modifier=Modifier.size(if(client==null)52.dp else 38.dp))
    Column(Modifier.weight(1f)){
       Text("GOREECLOUD",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-      Text("Contacts",style=MaterialTheme.typography.headlineMedium)
-      Text("Private address books · Radicale",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      Text("Contacts",style=if(client==null)MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall)
+      if(client==null)Text("Private address books · Radicale",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
  }
 
@@ -135,6 +161,10 @@ class MainActivity:ComponentActivity(){
    }
  }else if(draft!=null){
    val data=draft!!
+   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+      IconButton(enabled=!busy,onClick={cancelEdit()}){GcGlyph(R.drawable.gc_arrow_left,"Back")}
+      Text(if(old==null)if(data.group)"New group" else "New contact" else if(data.group)"Edit group" else "Edit contact",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+   }
    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
       ContactAvatar(data.name.ifBlank{"?"},Modifier.size(64.dp))
@@ -150,15 +180,16 @@ class MainActivity:ComponentActivity(){
       contacts.filter{it.uid.isNotEmpty()}.forEach{member->Row{Checkbox(checked=member.uid in data.members,onCheckedChange={yes->draft=data.copy(members=if(yes)data.members+member.uid else data.members-member.uid)},enabled=!busy);Text(member.name+(if(member.archived)" (archived)" else ""),Modifier.padding(top=12.dp))}}
    }else{
       Text("Contact information",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
-      OutlinedTextField(data.email.joinToString("\n"),{draft=data.copy(email=it.split("\n"))},label={Text("Email addresses (one per line)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
-      OutlinedTextField(data.phone.joinToString("\n"),{draft=data.copy(phone=it.split("\n"))},label={Text("Phone numbers (one per line)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      ContactValueEditor("Email","email address",data.email,KeyboardType.Email,!busy){draft=data.copy(email=it)}
+      ContactValueEditor("Phone","phone number",data.phone,KeyboardType.Phone,!busy){draft=data.copy(phone=it)}
       OutlinedTextField(data.org,{draft=data.copy(org=it)},label={Text("Organization")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
       Text("Profile",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
       OutlinedTextField(data.nickname,{draft=data.copy(nickname=it)},label={Text("Nickname")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
       OutlinedTextField(data.title,{draft=data.copy(title=it)},label={Text("Job title")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
-      OutlinedTextField(data.websites.joinToString("\n"),{draft=data.copy(websites=it.split("\n"))},label={Text("Websites (one per line)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      ContactValueEditor("Website","website",data.websites,KeyboardType.Uri,!busy){draft=data.copy(websites=it)}
       OutlinedTextField(data.birthday,{draft=data.copy(birthday=it)},label={Text("Birthday (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
       OutlinedTextField(data.anniversary,{draft=data.copy(anniversary=it)},label={Text("Anniversary (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      Text("Organization and privacy",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
       Row{Checkbox(checked=data.favorite,onCheckedChange={draft=data.copy(favorite=it)},enabled=!busy);Text("Favorite contact",Modifier.padding(top=12.dp))}
       Row{Checkbox(checked=data.archived,onCheckedChange={draft=data.copy(archived=it)},enabled=!busy);Text("Archive contact",Modifier.padding(top=12.dp))}
       Text("Archived contacts stay in Radicale and can be restored from Archived contacts. Other CardDAV clients may still display them.",style=MaterialTheme.typography.bodySmall)
@@ -192,9 +223,31 @@ class MainActivity:ComponentActivity(){
    }
    HorizontalDivider()
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-      Button(modifier=Modifier.weight(1f),enabled=!busy&&data.name.isNotBlank(),onClick={val prior=old;task{withContext(Dispatchers.IO){c.save(book,data,prior)};if(!data.group&&data.archived!=(prior?.archived?:false)){filter=if(data.archived)"archive" else "all";mode="any";query=""};draft=null;old=null;load(c,book)}}){Text("Save")}
-      OutlinedButton(enabled=!busy,onClick={draft=null;old=null}){Text("Cancel")}
+      Button(modifier=Modifier.weight(1f),enabled=!busy&&data.name.isNotBlank(),onClick={val prior=old;task{withContext(Dispatchers.IO){c.save(book,data,prior)};if(!data.group&&data.archived!=(prior?.archived?:false)){filter=if(data.archived)"archive" else "all";mode="any";query=""};draft=null;old=null;load(c,book);old=entries.firstOrNull{it.href==prior?.href}}}){Text("Save")}
+      OutlinedButton(enabled=!busy,onClick={cancelEdit()}){Text("Cancel")}
    }
+ }else if(old!=null){
+   val saved=old!!
+   key(saved.href){ContactProfile(
+      card=saved,groups=groups,contacts=contacts,busy=busy,
+      onBack={old=null},
+      onEdit={draft=saved},
+      onShare={shareFields=ShareFields()},
+      onDelete={confirmDelete=true},
+      onFavorite={task{
+          withContext(Dispatchers.IO){c.save(book,saved.copy(favorite=!saved.favorite),saved)}
+          old=null;load(c,book);old=entries.firstOrNull{it.href==saved.href}
+      }},
+      onArchive={task{
+          withContext(Dispatchers.IO){c.save(book,saved.copy(archived=!saved.archived),saved)}
+          filter=if(saved.archived)"all" else "archive";mode="any";query="";old=null;load(c,book)
+          old=entries.firstOrNull{it.href==saved.href}
+      }},
+      onMember={old=it},
+      onGroup={filter="g:"+it.href;mode="any";query="";old=null},
+      onAction={kind,value->launchContactAction(kind,value)},
+      canShare=pendingExport==null
+   )}
  }else{
    var showActions by remember{mutableStateOf(false)}
    var expanded by remember{mutableStateOf(false)}
@@ -207,7 +260,7 @@ class MainActivity:ComponentActivity(){
          }
       }
       Box{
-         OutlinedButton(enabled=!busy&&!choosingImport,onClick={showActions=true}){Text("Actions")}
+         FilledTonalIconButton(enabled=!busy&&!choosingImport,onClick={showActions=true}){GcGlyph(R.drawable.gc_more,"Actions")}
          DropdownMenu(expanded=showActions,onDismissRequest={showActions=false}){
             DropdownMenuItem(text={Text("New address book")},onClick={showActions=false;newBook=true})
             DropdownMenuItem(text={Text("New group")},enabled=book.isNotEmpty(),onClick={showActions=false;old=null;draft=Card(group=true)})
@@ -228,45 +281,60 @@ class MainActivity:ComponentActivity(){
    if(books.isEmpty()){
       ElevatedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp)){Column(Modifier.padding(20.dp)){Text("No address books",style=MaterialTheme.typography.titleLarge);Text("Create one to begin.");Button(enabled=!busy,onClick={newBook=true}){Text("New address book")}}}
    }else {
-      OutlinedTextField(query,{query=it},label={Text("Search directory")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy,shape=RoundedCornerShape(24.dp))
-      Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-         (listOf("all" to "All contacts","favorites" to "Favorites","archive" to "Archived","groups" to "Groups")+groups.map{("g:"+it.href) to it.name}).forEach{(id,label)->
-            FilterChip(selected=filter==id,onClick={filter=id;mode="any"},label={Text(label,maxLines=1)},enabled=!busy)
-         }
-      }
-      Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-         var showModes by remember{mutableStateOf(false)}
-         val modes=listOf("any" to "All entries","phone" to "With phone","email" to "With email","duplicates" to "Possible duplicates ($duplicateCount)")
-         Box{OutlinedButton(enabled=!busy&&filter!="groups",onClick={showModes=true}){Text(modes.first{it.first==mode}.second)};DropdownMenu(expanded=showModes,onDismissRequest={showModes=false}){modes.forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={mode=id;showModes=false})}}}
-         var showSort by remember{mutableStateOf(false)}
-         val sorts=listOf("name" to "Name A–Z","reverse" to "Name Z–A","org" to "Organization")
-         Box{OutlinedButton(enabled=!busy,onClick={showSort=true}){Text(sorts.first{it.first==sort}.second)};DropdownMenu(expanded=showSort,onDismissRequest={showSort=false}){sorts.forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={sort=id;showSort=false})}}}
-      }
-      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+      OutlinedTextField(query,{query=it},placeholder={Text(if(filter=="groups")"Search groups" else "Search contacts")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy,shape=RoundedCornerShape(28.dp),leadingIcon={GcGlyph(R.drawable.gc_search,null)},trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""},enabled=!busy){GcGlyph(R.drawable.gc_close,"Clear search")}})
+      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
          Column(Modifier.weight(1f)){
-            Text(if(filter=="groups")"Groups" else "Directory",style=MaterialTheme.typography.titleLarge)
-            Text("${shown.size} entries",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(when(filter){"groups"->"Groups";"favorites"->"Favorites";"archive"->"Archived";"all"->"All contacts";else->groups.find{"g:"+it.href==filter}?.name?:"Group members"},style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text("${shown.size} "+if(filter=="groups")"groups" else "contacts",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
          }
-         Button(enabled=!busy,onClick={filter="all";mode="any";old=null;draft=Card()}){Text("+ New contact")}
+         if(filter.startsWith("g:"))TextButton(onClick={filter="groups";mode="any";query=""},enabled=!busy){Text("Groups")}
+         var showOptions by remember{mutableStateOf(false)}
+         val modes=listOf("any" to "All entries","phone" to "With phone","email" to "With email","duplicates" to "Possible duplicates ($duplicateCount)")
+         val sorts=listOf("name" to "Name A–Z","reverse" to "Name Z–A","org" to "Organization")
+         Box{
+           FilledTonalIconButton(onClick={showOptions=true},enabled=!busy){GcGlyph(R.drawable.gc_filter,"Filter and sort")}
+           DropdownMenu(expanded=showOptions,onDismissRequest={showOptions=false}){
+             if(filter!="groups"){
+               modes.forEach{(id,label)->DropdownMenuItem(text={Text((if(mode==id)"✓  " else "")+label)},onClick={mode=id;showOptions=false})}
+               HorizontalDivider()
+             }
+             sorts.forEach{(id,label)->DropdownMenuItem(text={Text((if(sort==id)"✓  " else "")+label)},onClick={sort=id;showOptions=false})}
+           }
+         }
       }
-      if(mode=="duplicates"&&filter!="groups")Text("Possible matches only; no automatic merge.",style=MaterialTheme.typography.bodySmall)
-      if(shown.isEmpty())Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("No matching entries",color=MaterialTheme.colorScheme.onSurfaceVariant)}
-      else LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp),contentPadding=PaddingValues(bottom=8.dp)){
-         items(shown,key={it.href}){item->
-            ElevatedCard(onClick={old=item;draft=item},enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)){
-               Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                  ContactAvatar(item.name,Modifier.size(48.dp))
-                  Column(Modifier.weight(1f)){
-                     Text(item.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                     Text(if(item.group)"${item.members.size} members" else item.email.firstOrNull()?:item.phone.firstOrNull()?:item.org.ifBlank{"Contact"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-                  }
-                  if(item.favorite&&!item.group)Text("★",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge)
+      if(mode!="any"&&filter!="groups")Text(if(mode=="duplicates")"Possible matches only · no automatic merge" else if(mode=="phone")"Showing contacts with phone numbers" else "Showing contacts with email addresses",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      Box(Modifier.weight(1f).fillMaxWidth()){
+         if(shown.isEmpty()){
+            Column(Modifier.align(Alignment.Center).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+               Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(72.dp)){
+                  Box(contentAlignment=Alignment.Center){GcGlyph(if(filter=="groups")R.drawable.gc_users else R.drawable.gc_user,null,Modifier.size(32.dp))}
                }
+               Text(if(query.isNotBlank())"No matching entries" else when(filter){"favorites"->"No favorites yet";"archive"->"No archived contacts";"groups"->"No groups yet";else->"No contacts to show"},style=MaterialTheme.typography.titleMedium)
+               Text(if(query.isNotBlank())"Try another name or number." else when(filter){"favorites"->"Open a contact and mark it as a favorite.";"archive"->"Archived contacts will appear here.";"groups"->"Create a group to organize contacts.";else->"Add a contact or import a vCard from Actions."},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+         }else LazyColumn(Modifier.fillMaxSize(),state=directoryScroll,contentPadding=PaddingValues(bottom=84.dp)){
+            items(shown.size,key={shown[it].href}){index->
+               val item=shown[index]
+               val section=ContactPresentation.section(item.name)
+               if(sort!="org"&&(index==0||ContactPresentation.section(shown[index-1].name)!=section)){
+                 Text(section,Modifier.padding(start=8.dp,top=14.dp,bottom=6.dp),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+               }
+               ContactListRow(item,enabled=!busy,onClick={old=item;draft=null})
             }
          }
+         if(!busy)ExtendedFloatingActionButton(onClick={if(filter=="groups"){old=null;draft=Card(group=true)}else{old=null;draft=Card()}},modifier=Modifier.align(Alignment.BottomEnd).padding(end=4.dp,bottom=8.dp),icon={GcGlyph(R.drawable.gc_plus,null)},text={Text(if(filter=="groups")"New group" else "New contact")})
       }
+      GoreeFloatingNavigationBar(destinations=listOf(
+         GoreeDestination("all","Contacts"){GcGlyph(R.drawable.gc_user,null)},
+         GoreeDestination("favorites","Favorites"){GcGlyph(R.drawable.gc_sparkle,null)},
+         GoreeDestination("groups","Groups"){GcGlyph(R.drawable.gc_users,null)},
+         GoreeDestination("archive","Archive"){GcGlyph(R.drawable.gc_folder,null)}
+      ),selectedId=if(filter.startsWith("g:"))"groups" else filter,onDestinationSelected={id->if(!busy){filter=id;mode="any";query=""}})
    }
    if(newBook)AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)newBook=false},title={Text("Create address book")},text={OutlinedTextField(bookName,{bookName=it},label={Text("Name")})},confirmButton={Button(enabled=!busy&&bookName.isNotBlank(),onClick={task{val b=withContext(Dispatchers.IO){c.createBook(bookName)};books=withContext(Dispatchers.IO){c.books()};newBook=false;bookName="";filter="all";load(c,b)}}){Text("Create")}},dismissButton={TextButton(onClick={newBook=false},enabled=!busy){Text("Cancel")}})
+ }
+ if(discardEdit&&draft!=null){
+    AlertDialog(properties=captureDialogProperties,onDismissRequest={discardEdit=false},title={Text("Discard changes?")},text={Text("Unsaved changes will be lost.")},confirmButton={TextButton(onClick={discardEdit=false;draft=null}){Text("Discard")}},dismissButton={TextButton(onClick={discardEdit=false}){Text("Keep editing")}})
  }
  if(privacyOpen&&c!=null){
     AlertDialog(properties=captureDialogProperties,onDismissRequest={privacyOpen=false},title={Text("GoreeShield privacy")},text={
@@ -336,6 +404,18 @@ class MainActivity:ComponentActivity(){
 
 @Composable private fun ContactAvatar(name:String,modifier:Modifier=Modifier){
  Surface(modifier,shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer){
-   Box(contentAlignment=Alignment.Center){Text(name.trim().split(Regex("\\s+")).take(2).joinToString(""){it.take(1).uppercase()}.ifBlank{"?"},style=MaterialTheme.typography.titleMedium)}
+   Box(contentAlignment=Alignment.Center){Text(ContactPresentation.initials(name),style=MaterialTheme.typography.titleMedium)}
  }
+}
+
+@Composable private fun ContactValueEditor(label:String,addLabel:String,values:List<String>,keyboard:KeyboardType,enabled:Boolean,onChange:(List<String>)->Unit){
+    val current=values.ifEmpty{listOf("")}
+    current.forEachIndexed{i,value->
+       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+          OutlinedTextField(value,{next->onChange(current.mapIndexed{j,previous->if(i==j)next else previous})},modifier=Modifier.weight(1f),
+             label={Text("$label ${i+1}")},singleLine=true,enabled=enabled,keyboardOptions=KeyboardOptions(keyboardType=keyboard))
+          if(values.isNotEmpty())IconButton(enabled=enabled,onClick={onChange(current.filterIndexed{j,_->j!=i})}){GcGlyph(R.drawable.gc_close,"Remove $label ${i+1}")}
+       }
+    }
+    TextButton(enabled=enabled&&current.size<40,onClick={onChange(current+"")}){GcGlyph(R.drawable.gc_plus,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Add $addLabel")}
 }
