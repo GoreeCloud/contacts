@@ -49,8 +49,9 @@ import kotlinx.coroutines.withContext
 
 class MainActivity:ComponentActivity(){
  private var foreground by mutableStateOf(false)
+ private var foregroundGeneration by mutableStateOf(0L)
  override fun onResume(){super.onResume();foreground=true}
- override fun onPause(){foreground=false;super.onPause()}
+ override fun onPause(){foreground=false;foregroundGeneration++;super.onPause()}
  private fun setCaptureProtection(secure:Boolean){
     if(secure)window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -75,7 +76,7 @@ class MainActivity:ComponentActivity(){
                isAppearanceLightNavigationBars=light
            }
        }
-       Contacts(foreground=foreground,foregroundNow={foreground},settings=settings,onSettings={next->
+       Contacts(foreground=foreground,foregroundNow={foreground},foregroundGeneration=foregroundGeneration,generationNow={foregroundGeneration},settings=settings,onSettings={next->
            settings=next
            uiPrefs.edit().putString("theme",next.theme).putString("sort",next.sort).putBoolean("show_photos",next.showPhotos).putBoolean("show_secondary",next.showSecondary).putBoolean("compact_directory",next.compactDirectory).apply()
        },initialBlock=initialBlock,onCaptureProtection=::setCaptureProtection,onPreferenceChanged={block->
@@ -84,7 +85,7 @@ class MainActivity:ComponentActivity(){
     }}}
  }
 }
-@Composable private fun Contacts(foreground:Boolean,foregroundNow:()->Boolean,settings:ContactSettings,onSettings:(ContactSettings)->Unit,initialBlock:Boolean,onCaptureProtection:(Boolean)->Unit,onPreferenceChanged:(Boolean)->Unit){
+@Composable private fun Contacts(foreground:Boolean,foregroundNow:()->Boolean,foregroundGeneration:Long,generationNow:()->Long,settings:ContactSettings,onSettings:(ContactSettings)->Unit,initialBlock:Boolean,onCaptureProtection:(Boolean)->Unit,onPreferenceChanged:(Boolean)->Unit){
  var blockCapture by remember{mutableStateOf(initialBlock)}
  var settingsOpen by remember{mutableStateOf(false)}
  var autoRefresh by remember{mutableStateOf(false)}
@@ -131,6 +132,19 @@ class MainActivity:ComponentActivity(){
     }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){entries=emptyList();directoryLoaded=false;directoryRead=directoryRead.fail();throw e}
  }
  val context=LocalContext.current
+ val offlineStore=remember{OfflineStore(context.noBackupFilesDir)}
+ var offlinePresent by remember{mutableStateOf(offlineStore.exists())}
+ var offlineAvailable by remember{mutableStateOf(offlineStore.available())}
+ var offlineSnapshot by remember{mutableStateOf<OfflineSnapshot?>(null)}
+ var offlineSave by remember{mutableStateOf(false)}
+ var offlineUnlock by remember{mutableStateOf(false)}
+ var offlineRemove by remember{mutableStateOf(false)}
+ var offlineEpoch by remember{mutableStateOf(0)}
+ var offlineUnlockedGeneration by remember{mutableStateOf(-1L)}
+ LaunchedEffect(foregroundGeneration){
+    offlineSnapshot=null;offlineUnlock=false;offlineSave=false;offlineRemove=false;offlineEpoch++
+ }
+ BackHandler(enabled=offlineSnapshot!=null){offlineSnapshot=null;offlineEpoch++}
  var pendingExport by remember{mutableStateOf<ByteArray?>(null)}
  var exportCount by remember{mutableStateOf(0)}
  var exportConfirm by remember{mutableStateOf(false)}
@@ -248,7 +262,9 @@ class MainActivity:ComponentActivity(){
  if(message.isNotEmpty())Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){Text(message,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  val c=client
- if(c==null){
+ if(c==null&&offlineSnapshot!=null&&foreground&&offlineUnlockedGeneration==foregroundGeneration){
+   OfflineScreen(offlineSnapshot!!){offlineSnapshot=null;offlineEpoch++}
+ }else if(c==null){
    ElevatedCard(Modifier.fillMaxWidth().weight(1f),shape=RoundedCornerShape(28.dp)){
    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
    Text("Your private directory",style=MaterialTheme.typography.headlineSmall)
@@ -257,6 +273,8 @@ class MainActivity:ComponentActivity(){
    OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
    Text("Session only. No contacts permission, local contact upload, or persistent password storage.")
    Button(enabled=!busy&&user.isNotBlank()&&password.isNotBlank(),onClick={val u=user;val p=password;password="";task{val dav=Dav(u,p);val b=withContext(Dispatchers.IO){dav.books()};books=b;client=dav;load(dav,b.firstOrNull()?.href.orEmpty())}} ,modifier=Modifier.fillMaxWidth()){Text("Connect")}
+   if(offlineAvailable)OutlinedButton(enabled=!busy,onClick={offlineUnlock=true},modifier=Modifier.fillMaxWidth()){Text("Open encrypted offline directory")}
+   if(offlinePresent)TextButton(enabled=!busy,onClick={offlineRemove=true},modifier=Modifier.fillMaxWidth()){Text("Remove offline directory")}
    }
    }
  }else if(settingsOpen){
@@ -271,6 +289,7 @@ class MainActivity:ComponentActivity(){
           try{recoveryLauncher.launch(arrayOf("application/octet-stream","*/*"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}
        }
     },
+    onOfflineSave={offlineSave=true},onOfflineRemove={offlineRemove=true},offlinePresent=offlinePresent,
     onDuplicates={filter="all";mode="duplicates";query="";settingsOpen=false},onTrash={filter="trash";mode="any";query="";settingsOpen=false},onSignOut={signOut()})
  }else if(manageCards!=null){
    BulkManageScreen(manageCards.orEmpty(),groups,busy,onCancel={manageCards=null},onApply={selected,action,target->
@@ -582,6 +601,45 @@ class MainActivity:ComponentActivity(){
  if(pendingImport!=null&&c!=null){
     val (target,card)=pendingImport!!
     AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)pendingImport=null},title={Text("Import contact?")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Address book: "+(books.find{it.href==target}?.name?:target));Text(card.name);Text(card.email.joinToString(", ").ifEmpty{"No email"});Text(card.phone.joinToString(", ").ifEmpty{"No phone"});Text("All supplied fields, including private notes and metadata, will be sent to Radicale. Existing UID matches are rejected; no overwrite.")}},confirmButton={Button(enabled=!busy&&target==book,onClick={task{withContext(Dispatchers.IO){c.importCard(target,card)};pendingImport=null;filter="all";mode="any";query="";load(c,target);message="Contact imported."}}){Text("Import contact")}},dismissButton={TextButton(enabled=!busy,onClick={pendingImport=null}){Text("Cancel")}})
+ }
+ if(offlineSave&&c!=null){
+    var pass by remember{mutableStateOf("")};var again by remember{mutableStateOf("")}
+    fun close(){pass="";again="";offlineSave=false}
+    AlertDialog(properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={if(!busy)close()},title={Text("Save offline directory?")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+       Text("Opt in to one encrypted copy of the selected address book on this device. Only active contact names, organizations, phone numbers and emails are stored. No photos, notes, groups, Trash, archives, raw vCards or sign-in password. The copy is read-only, can become stale, and remains after sign-out until removed.")
+       Text("Use a unique passphrase. Remove the old copy before creating a new one.")
+       OutlinedTextField(pass,{if(it.length<=256)pass=it},label={Text("Offline passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
+       OutlinedTextField(again,{if(it.length<=256)again=it},label={Text("Confirm offline passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
+    }},confirmButton={Button(enabled=!busy&&!offlinePresent&&book.isNotEmpty()&&pass.length in 12..256&&pass==again,onClick={
+       val secret=pass.toCharArray();val owner=user;val target=book;val label=books.find{it.href==target}?.name?:target;close()
+       task{try{
+          val fresh=withContext(Dispatchers.IO){c.list(target)}
+          val snapshot=withContext(Dispatchers.Default){OfflineDirectory.capture(owner,target,label,System.currentTimeMillis(),fresh)}
+          withContext(Dispatchers.IO){offlineStore.save(snapshot,secret)}
+          message="Encrypted offline directory saved. Sign out to open it locally."
+       }finally{secret.fill(0.toChar());offlinePresent=offlineStore.exists();offlineAvailable=offlineStore.available()}}
+    }){Text("Encrypt and save locally")}},dismissButton={TextButton(onClick={close()}){Text("Cancel")}})
+ }
+ if(offlineUnlock&&c==null){
+    var account by remember{mutableStateOf(user)};var pass by remember{mutableStateOf("")}
+    fun close(){account="";pass="";offlineUnlock=false}
+    AlertDialog(properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={if(!busy)close()},title={Text("Unlock offline directory")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+       Text("Local read-only access. No Radicale connection or account authentication is performed.")
+       OutlinedTextField(account,{if(it.length<=80)account=it},label={Text("Saved account username")},singleLine=true)
+       OutlinedTextField(pass,{if(it.length<=256)pass=it},label={Text("Offline passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
+    }},confirmButton={Button(enabled=!busy&&account.isNotBlank()&&pass.length in 12..256,onClick={
+       val owner=account;val secret=pass.toCharArray();val epoch=offlineEpoch;val generation=generationNow();close()
+       task{try{
+          val snapshot=withContext(Dispatchers.IO){offlineStore.unlock(owner,secret)}
+          if(foregroundNow()&&epoch==offlineEpoch&&generation==generationNow()&&client==null){offlineUnlockedGeneration=generation;offlineSnapshot=snapshot}
+       }finally{secret.fill(0.toChar())}}
+    }){Text("Unlock locally")}},dismissButton={TextButton(onClick={close()}){Text("Cancel")}})
+ }
+ if(offlineRemove){
+    AlertDialog(onDismissRequest={if(!busy)offlineRemove=false},title={Text("Remove local offline directory?")},text={Text("Delete the encrypted cache from this installation. This does not delete or change anything in Radicale. File deletion is not guaranteed forensic erasure.")},confirmButton={Button(enabled=!busy,onClick={
+       offlineRemove=false;offlineSnapshot=null;offlineEpoch++
+       task{try{withContext(Dispatchers.IO){offlineStore.remove()};message="Offline directory removed."}finally{offlinePresent=offlineStore.exists();offlineAvailable=offlineStore.available()}}
+    }){Text("Remove local copy")}},dismissButton={TextButton(onClick={offlineRemove=false}){Text("Cancel")}})
  }
  if(recoveryFile!=null&&c!=null){
     val (target,uri)=recoveryFile!!

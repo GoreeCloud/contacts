@@ -29,7 +29,7 @@ object ContactPreferences{
 }
 @Composable internal fun SettingsScreen(settings:ContactSettings,onSettings:(ContactSettings)->Unit,blockCapture:Boolean,onCapture:(Boolean)->Unit,
     username:String,bookName:String,bookAvailable:Boolean,busy:Boolean,readStatus:String,autoRefresh:Boolean,onAutoRefresh:(Boolean)->Unit,onBack:()->Unit,onRefresh:()->Unit,onCreateBook:()->Unit,
-    onImport:()->Unit,onBulk:()->Unit,onExport:()->Unit,onBackup:()->Unit,onRecover:()->Unit,onDuplicates:()->Unit,onTrash:()->Unit,onSignOut:()->Unit){
+    onImport:()->Unit,onBulk:()->Unit,onExport:()->Unit,onBackup:()->Unit,onRecover:()->Unit,onOfflineSave:()->Unit,onOfflineRemove:()->Unit,offlinePresent:Boolean,onDuplicates:()->Unit,onTrash:()->Unit,onSignOut:()->Unit){
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onBack,enabled=!busy){GcGlyph(R.drawable.gc_arrow_left,"Back")}
@@ -67,6 +67,9 @@ object ContactPreferences{
                 SettingToggle("Allow screenshots","Sign-in is always protected",!blockCapture,!busy){onCapture(!it)}
                 Text("Screen captures may contain private contact information. Device policies can still restrict capture.",Modifier.padding(horizontal=14.dp,vertical=8.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 SettingInfo("Credentials","Session only; no saved password")
+                SettingInfo("Offline directory",if(offlinePresent)"Encrypted local copy exists. Not synchronized." else "Disabled; no saved contacts.")
+                SettingAction("Save encrypted offline directory","Save active names, organizations, phone and email only",R.drawable.gc_shield,bookAvailable&&!busy&&!offlinePresent,onOfflineSave)
+                SettingAction("Remove offline directory","Delete the local encrypted copy, not Radicale contacts",R.drawable.gc_folder,offlinePresent&&!busy,onOfflineRemove)
                 SettingInfo("Preferences","Stored locally on this device")
             }
             SettingGroup("About"){
@@ -76,7 +79,7 @@ object ContactPreferences{
             }
             var confirm by remember{mutableStateOf(false)}
             OutlinedButton(onClick={confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Sign out")}
-            if(confirm)Text("Sign out from this session? Your contacts remain in Radicale.",style=MaterialTheme.typography.bodyMedium)
+            if(confirm)Text("Sign out from this session? Your contacts remain in Radicale. Any opted-in offline directory remains encrypted on this device until you remove it.",style=MaterialTheme.typography.bodyMedium)
             if(confirm)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Button(onClick={confirm=false;onSignOut()},enabled=!busy){Text("Confirm sign out")}
                 TextButton(onClick={confirm=false}){Text("Cancel")}
