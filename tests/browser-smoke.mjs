@@ -94,8 +94,20 @@ try{
  const selectMode=async value=>js('(()=>{const e=[...document.querySelectorAll("label")].find(x=>x.textContent.startsWith("Show")).querySelector("select");e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
  await selectMode('duplicates');await wait(has('Possible matches')+'||'+has('possible matches'));assert.equal(await js('document.querySelectorAll(".entry").length'),2);
  await selectMode('phone');await wait('document.querySelectorAll(".entry").length===1');assert.ok(await js(has('Élodie Example')));
+ await selectMode('any');await wait('document.querySelectorAll(".entry").length===2');
+ await js('[...document.querySelectorAll(".entry")].find(e=>e.textContent.includes("Élodie Example")).click()');await wait(has('Edit contact'));
+ await input('Nickname','Ellie');await input('Job title','Engineer');await input('Websites','https://example.invalid');await input('Birthday','2000-02-29');await input('Anniversary','2020-01-01');
+ const toggle=label=>js('(()=>{const l=[...document.querySelectorAll("label")].find(e=>e.textContent.trim()==='+JSON.stringify(label)+');l.querySelector("input[type=checkbox]").click();return true})()');
+ await toggle('Favorite contact');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
+ await click('Favorites');await wait('document.querySelectorAll(".entry").length===1');assert.ok(await js(has('Élodie Example')));
+ await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await toggle('Archive contact');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
+ const archived=[...cards.values()].find(v=>v.raw.includes('UID:fixture-import'));assert.match(archived.raw,/X-GOREECLOUD-ARCHIVED:TRUE/);assert.match(archived.raw,/X-GOREECLOUD-FAVORITE:TRUE/);assert.match(archived.raw,/BDAY:2000-02-29/);assert.match(archived.raw,/X-GOREECLOUD-ANNIVERSARY:2020-01-01/);assert.match(archived.raw,/NOTE:private fixture/);
+ await click('All contacts');await wait('document.querySelectorAll(".entry").length===1');assert.ok(!await js('document.querySelector(".entry").textContent.includes("Élodie Example")'));
+ await click('Archived contacts');await wait('document.querySelectorAll(".entry").length===1');await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await toggle('Archive contact');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,3);
+ assert.ok(![...cards.values()].find(v=>v.raw.includes('UID:fixture-import')).raw.includes('X-GOREECLOUD-ARCHIVED:TRUE'));
+ await click('Favorites');await wait('document.querySelectorAll(".entry").length===1');assert.ok(await js(has('Élodie Example')));
  await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);
- console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, sign-out and empty storage.');
+ console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, sign-out and empty storage.');
 }finally{
  if(socket)socket.close();if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}
  await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});
