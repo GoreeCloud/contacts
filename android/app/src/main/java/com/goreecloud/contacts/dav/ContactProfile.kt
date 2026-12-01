@@ -1,6 +1,12 @@
 package com.goreecloud.contacts.dav
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,7 +30,15 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun DirectoryAvatar(card:Card,modifier:Modifier=Modifier.size(44.dp),large:Boolean=false){
     Surface(modifier,shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer){
         Box(contentAlignment=Alignment.Center){
-            if(card.group)GcGlyph(R.drawable.gc_users,null,Modifier.size(if(large)44.dp else 24.dp))
+            val photo by produceState<android.graphics.Bitmap?>(null,card.raw,card.photoEdit,card.group){
+                value=null
+                if(!card.group)value=withContext(Dispatchers.Default){
+                    val embedded=if(card.photoEdit==null)PhotoProperty.fromRaw(card.raw) else PhotoProperty.Embedded("image/jpeg",card.photoEdit)
+                    embedded?.let(ContactPhoto::decode)
+                }
+            }
+            if(photo!=null)Image(photo!!.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize().clip(CircleShape),contentScale=ContentScale.Crop)
+            else if(card.group)GcGlyph(R.drawable.gc_users,null,Modifier.size(if(large)44.dp else 24.dp))
             else Text(ContactPresentation.initials(card.name),style=if(large)MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleMedium)
         }
     }

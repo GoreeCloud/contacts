@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
@@ -115,6 +116,14 @@ class MainActivity:ComponentActivity(){
       pendingImport=target to card
     }
  }
+ var photoChoosing by remember{mutableStateOf(false)}
+ val photoLauncher=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->
+    photoChoosing=false
+    if(uri!=null&&draft!=null&&!busy)task{
+       val encoded=withContext(Dispatchers.IO){ContactPhoto.select(context,uri)}
+       draft=draft?.copy(photoEdit=encoded)
+    }
+ }
  val bulkLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
     choosingImport=false
     val target=importBook;importBook=""
@@ -182,11 +191,29 @@ class MainActivity:ComponentActivity(){
    }
    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
    Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-      DirectoryAvatar(data,Modifier.size(56.dp))
+      DirectoryAvatar(data,Modifier.size(72.dp))
+
       Column(Modifier.weight(1f)){
          Text(if(data.name.isBlank())if(data.group)"Group details" else "Contact details" else data.name,style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
          Text(books.find{it.href==book}?.name?.let(ContactPresentation::bookLabel)?: "Selected address book",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
       }
+   }
+   if(!data.group){
+      val canReplacePhoto=remember(data.raw){Cards.values(data.raw,"VERSION").firstOrNull().let{it==null||it=="3.0"}}
+      val hasPhoto=remember(data.raw,data.photoEdit){data.photoEdit?.isNotEmpty()?:Cards.lines(data.raw).any{Cards.key(it)=="PHOTO"}}
+      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+         FilledTonalButton(enabled=!busy&&!photoChoosing&&canReplacePhoto,onClick={
+             photoChoosing=true
+             try{photoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}
+             catch(_:Exception){photoChoosing=false;message="No compatible photo picker."}
+         }){Text(if(hasPhoto)"Change photo" else "Add photo")}
+         if(hasPhoto)
+             TextButton(enabled=!busy&&!photoChoosing,onClick={draft=data.copy(photoEdit="")}){Text("Remove photo")}
+      }
+      if(!canReplacePhoto)Text("Photo replacement is unavailable for vCard 4.0 on this server.",style=MaterialTheme.typography.bodySmall)
+      if(data.photoEdit==null&&hasPhoto&&remember(data.raw){PhotoProperty.fromRaw(data.raw)==null})
+          Text("Existing photo is preserved but not displayed. Replace or remove only if you intend to change it.",style=MaterialTheme.typography.bodySmall)
+      if(data.photoEdit?.isNotEmpty()==true)Text("Photo will be saved to Radicale with this contact.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
    CompactContactField(data.name,{draft=data.copy(name=it)},if(data.group)"Group name" else "Name",enabled=!busy)
    if(data.group){
