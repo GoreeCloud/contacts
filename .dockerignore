@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!web/
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/public/
+!web/public/**
+!web/src/
+!web/src/**
+!server/
+!server/serve.py
