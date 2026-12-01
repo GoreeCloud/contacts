@@ -135,6 +135,13 @@ class MainActivity:ComponentActivity(){
  var exportCount by remember{mutableStateOf(0)}
  var exportConfirm by remember{mutableStateOf(false)}
  var backupOpen by remember{mutableStateOf(false)}
+ var recoveryFile by remember{mutableStateOf<Pair<String,Uri>?>(null)}
+ var recoveryReview by remember{mutableStateOf<RecoveryReview?>(null)}
+ val recoveryLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+    choosingImport=false
+    val target=importBook;importBook=""
+    if(uri!=null&&client!=null&&target==book&&!busy)recoveryFile=target to uri
+ }
  val backupLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
     val bytes=pendingExport;pendingExport=null
     if(uri!=null&&bytes!=null&&!busy&&client!=null)task{
@@ -176,12 +183,12 @@ class MainActivity:ComponentActivity(){
       pendingBatch=Triple(target,items,BulkImport.plan(items,fresh))
     }
  }
- val autoAllowed=manageCards==null&&autoRefresh&&foreground&&client!=null&&book.isNotBlank()&&directoryLoaded&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&!backupOpen&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()
+ val autoAllowed=manageCards==null&&autoRefresh&&foreground&&client!=null&&book.isNotBlank()&&directoryLoaded&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&!backupOpen&&recoveryFile==null&&recoveryReview==null&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()
  LaunchedEffect(autoAllowed,client,book,directoryRead){
     if(autoAllowed&&directoryRead.phase==DirectoryRead.Phase.READY){
        val remaining=DirectoryRead.AUTO_INTERVAL_MS-(System.currentTimeMillis()-(directoryRead.lastSuccess?:System.currentTimeMillis())).coerceIn(0,DirectoryRead.AUTO_INTERVAL_MS)
        delay(remaining)
-       if(manageCards==null&&foregroundNow()&&autoRefresh&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&!backupOpen&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()&&directoryRead.autoDue(System.currentTimeMillis())){
+       if(manageCards==null&&foregroundNow()&&autoRefresh&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&!backupOpen&&recoveryFile==null&&recoveryReview==null&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()&&directoryRead.autoDue(System.currentTimeMillis())){
           val current=client
           if(current!=null)task{load(current,book,automatic=true)}
        }
@@ -210,7 +217,7 @@ class MainActivity:ComponentActivity(){
     catch(_:Exception){message="No compatible app is available."}
  }
 
- fun signOut(){editConflict=false;latestConflict=null;conflictRead=false;onCaptureProtection(true);manageCards=null;autoRefresh=false;showActions=false;expanded=false;showOptions=false;jumpOpen=false;settingsOpen=false;pendingImport=null;pendingBatch=null;shareFields=null;transferMode=null;transferTarget=null;transferBook="";mode="any";sort=settings.sort;pendingExport?.fill(0);pendingExport=null;exportConfirm=false;backupOpen=false;client=null;books=emptyList();directoryLoaded=false;directoryRead=DirectoryRead();entries=emptyList();book="";filter="all";query="";user="";message=""}
+ fun signOut(){editConflict=false;latestConflict=null;conflictRead=false;onCaptureProtection(true);manageCards=null;autoRefresh=false;showActions=false;expanded=false;showOptions=false;jumpOpen=false;settingsOpen=false;pendingImport=null;pendingBatch=null;shareFields=null;transferMode=null;transferTarget=null;transferBook="";mode="any";sort=settings.sort;pendingExport?.fill(0);pendingExport=null;exportConfirm=false;backupOpen=false;recoveryFile=null;recoveryReview=null;client=null;books=emptyList();directoryLoaded=false;directoryRead=DirectoryRead();entries=emptyList();book="";filter="all";query="";user="";message=""}
  fun chooseImport(bulk:Boolean){
     if(book.isEmpty()||busy||choosingImport||pendingImport!=null||pendingBatch!=null)return
     importBook=book;choosingImport=true
@@ -258,7 +265,12 @@ class MainActivity:ComponentActivity(){
     },username=user,bookName=books.find{it.href==book}?.name.orEmpty(),bookAvailable=book.isNotEmpty()&&!choosingImport,busy=busy,readStatus=directoryRead.label(),autoRefresh=autoRefresh,onAutoRefresh={autoRefresh=it},
     onBack={settingsOpen=false},onRefresh={task{
        val fresh=withContext(Dispatchers.IO){c.books()};books=fresh;val target=fresh.firstOrNull{it.href==book}?.href?:fresh.firstOrNull()?.href.orEmpty();load(c,target)
-    }},onCreateBook={settingsOpen=false;newBook=true},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},onBackup={if(pendingExport==null&&!busy)backupOpen=true},
+    }},onCreateBook={settingsOpen=false;newBook=true},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},onBackup={if(pendingExport==null&&!busy)backupOpen=true},onRecover={
+       if(!busy&&!choosingImport&&book.isNotEmpty()){
+          importBook=book;choosingImport=true
+          try{recoveryLauncher.launch(arrayOf("application/octet-stream","*/*"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}
+       }
+    },
     onDuplicates={filter="all";mode="duplicates";query="";settingsOpen=false},onTrash={filter="trash";mode="any";query="";settingsOpen=false},onSignOut={signOut()})
  }else if(manageCards!=null){
    BulkManageScreen(manageCards.orEmpty(),groups,busy,onCancel={manageCards=null},onApply={selected,action,target->
@@ -571,6 +583,42 @@ class MainActivity:ComponentActivity(){
     val (target,card)=pendingImport!!
     AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)pendingImport=null},title={Text("Import contact?")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Address book: "+(books.find{it.href==target}?.name?:target));Text(card.name);Text(card.email.joinToString(", ").ifEmpty{"No email"});Text(card.phone.joinToString(", ").ifEmpty{"No phone"});Text("All supplied fields, including private notes and metadata, will be sent to Radicale. Existing UID matches are rejected; no overwrite.")}},confirmButton={Button(enabled=!busy&&target==book,onClick={task{withContext(Dispatchers.IO){c.importCard(target,card)};pendingImport=null;filter="all";mode="any";query="";load(c,target);message="Contact imported."}}){Text("Import contact")}},dismissButton={TextButton(enabled=!busy,onClick={pendingImport=null}){Text("Cancel")}})
  }
+ if(recoveryFile!=null&&c!=null){
+    val (target,uri)=recoveryFile!!
+    var pass by remember{mutableStateOf("")}
+    fun closeRecovery(){pass="";recoveryFile=null}
+    AlertDialog(properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={if(!busy)closeRecovery()},title={Text("Unlock encrypted backup")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+       Text("Destination: "+(books.find{it.href==target}?.name?:"Selected book"))
+       Text("Decryption and preview are local. No contacts are written until you confirm.")
+       OutlinedTextField(pass,{if(it.length<=256)pass=it},label={Text("Backup passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=!busy)
+    }},confirmButton={Button(enabled=!busy&&target==book&&pass.length in 12..256,onClick={
+       val secret=pass.toCharArray();closeRecovery()
+       task{try{
+          val envelope=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{BackupRecovery.readBounded(it)}}
+          val data=try{withContext(Dispatchers.Default){BackupRecovery.unlock(envelope,secret)}}finally{envelope.fill(0)}
+          val fresh=withContext(Dispatchers.IO){c.list(target)}
+          recoveryReview=RecoveryReview(target,data,BulkImport.plan(data.contacts,fresh))
+       }finally{secret.fill('\u0000')}}
+    }){Text("Unlock and review")}},dismissButton={TextButton(enabled=!busy,onClick={closeRecovery()}){Text("Cancel")}})
+ }
+ if(recoveryReview!=null&&c!=null){
+    val review=recoveryReview!!
+    AlertDialog(properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={if(!busy)recoveryReview=null},title={Text("Review backup recovery")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+       Text("Destination: "+(books.find{it.href==review.target}?.name?:"Selected book"))
+       Text("${review.plan.ready.size} missing contacts · ${review.plan.skipped.size} existing UID matches")
+       Text("${review.data.groups} group records and ${review.data.unsupported} unsupported records will not be restored.")
+       val skipped=review.plan.skipped.map{it.uid}.toSet()
+       review.data.contacts.forEach{Text(it.name+" — "+if(it.uid in skipped)"Skip existing" else "Add")}
+       Text("Only reviewed missing individual contacts will be sent to Radicale, including private fields and original Trash/archive status. Existing UIDs are rechecked. No overwrite. Stops on first failure; partial completion possible.")
+       if(!review.canRestore)Text("Recovery requires 1–50 missing supported contacts totaling at most 4 MiB. Larger recoveries are not supported yet.")
+    }},confirmButton={Button(enabled=!busy&&review.target==book&&review.canRestore,onClick={task{
+       recoveryReview=null
+       val result=withContext(Dispatchers.IO){c.importBatch(review.target,review.plan.ready)}
+       val summary=result.summary()+" Existing preview matches, groups and unsupported records were excluded."
+       filter="all";mode="any";query=""
+       try{load(c,review.target);message=summary}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){message=summary+" Directory refresh failed; refresh manually."}
+    }}){Text("Restore missing contacts")}},dismissButton={TextButton(enabled=!busy,onClick={recoveryReview=null}){Text("Cancel recovery")}})
+ }
  if(backupOpen&&c!=null){
     var pass by remember{mutableStateOf("")}
     var confirmPass by remember{mutableStateOf("")}
@@ -578,7 +626,7 @@ class MainActivity:ComponentActivity(){
     fun closeBackup(){pass="";confirmPass="";backupOpen=false}
     AlertDialog(properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={if(!busy)closeBackup()},title={Text("Encrypted address book backup")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
        Text("Address book: "+(books.find{it.href==book}?.name?:"Selected book"))
-       Text("Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are saved. Restoration inside Contacts is not available yet. A lost passphrase cannot be recovered.")
+       Text("Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are saved. Recovery can add missing supported individual contacts; groups and unsupported records cannot be restored yet. A lost passphrase cannot be recovered.")
        OutlinedTextField(pass,{if(it.length<=256)pass=it},label={Text("Backup passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=!busy)
        OutlinedTextField(confirmPass,{if(it.length<=256)confirmPass=it},label={Text("Confirm backup passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=!busy)
        Text("Use a unique passphrase of at least 12 characters, not your Radicale password.")

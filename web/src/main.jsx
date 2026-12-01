@@ -9,6 +9,7 @@ import {Dav,RevisionConflict} from "./dav.js";
 import {addressLabels,addressTypes,relationTypes,newAddress,newRelationship} from "./details.js";
 import {makeCard,unfold,key,values,labeledRows,nameParts,primaryLine} from "./cards.js";
 import {exportBook,encryptedBook} from "./export.js";
+import {unlockBackup,MAX_FILE,withinRecoveryLimits} from "./backup-recovery.js";
 import {directory,duplicatePaths,sectionStarts} from "./directory.js";
 import {readCard,IMPORT_LIMIT} from "./import.js";
 import {readBatch,BULK_LIMIT,planBatch,batchSummary} from "./bulk.js";
@@ -79,11 +80,27 @@ function BackupPanel({bookName,disabled,onExport}){
  const [expanded,Expand]=S(false),[pass,Pass]=S(""),[again,Again]=S("");
  function clear(){Pass("");Again("");Expand(false)}
  return <>{!expanded?<button type="button" disabled={disabled} onClick={()=>Expand(true)}>Encrypted backup</button>:<form onSubmit={e=>{e.preventDefault();if(disabled||pass.length<12||pass.length>256||pass!==again)return;const secret=pass;clear();onExport(secret)}}>
- <h3>Encrypted address book backup</h3><p>Address book: {bookName}</p><p>Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are downloaded. Restoration inside Contacts is not available yet. A lost passphrase cannot be recovered.</p>
+ <h3>Encrypted address book backup</h3><p>Address book: {bookName}</p><p>Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are downloaded. Recovery can add missing supported individual contacts; groups and unsupported records cannot be restored yet. A lost passphrase cannot be recovered.</p>
  <label>Backup passphrase<input type="password" autoComplete="new-password" minLength={12} maxLength={256} value={pass} onChange={e=>Pass(e.target.value)} required disabled={disabled}/></label>
  <label>Confirm backup passphrase<input type="password" autoComplete="new-password" minLength={12} maxLength={256} value={again} onChange={e=>Again(e.target.value)} required disabled={disabled}/></label>
  <p>Use a unique passphrase of at least 12 characters, not your Radicale password.</p>
  <button className="primary" disabled={disabled||pass.length<12||pass.length>256||pass!==again}>Encrypt and save</button><button type="button" disabled={disabled} onClick={clear}>Cancel backup</button></form>}</>;
+}
+function RecoveryPanel({bookName,disabled,onPreview,onRestore}){
+ const [file,File]=S(null),[pass,Pass]=S(""),[review,Review]=S(null);
+ function clear(){File(null);Pass("");Review(null)}
+ return <fieldset><legend>Recover from encrypted backup</legend><p>Destination: {bookName}. Unlock and preview locally before confirming any contact writes.</p>
+ {!review?<form onSubmit={e=>{e.preventDefault();if(disabled||!file||pass.length<12||pass.length>256)return;const selected=file,secret=pass;clear();onPreview(selected,secret,Review);}}>
+ <label>Encrypted backup file<input id="encrypted-recovery-file" type="file" accept=".gccbackup,application/octet-stream" disabled={disabled} onChange={e=>{File(e.target.files?.[0]||null);e.target.value="";Pass("");}}/></label>{file&&<p>Backup selected.</p>}
+ <label>Recovery passphrase<input type="password" autoComplete="off" minLength={12} maxLength={256} value={pass} onChange={e=>Pass(e.target.value)} required disabled={disabled}/></label>
+ <button disabled={disabled||!file||pass.length<12||pass.length>256}>Unlock and review</button><button type="button" disabled={disabled} onClick={clear}>Cancel recovery</button></form>:<>
+ <h3>Review backup recovery</h3><p>{review.plan.ready.length} missing contacts · {review.plan.skipped.length} existing UID matches</p>
+ <p>{review.data.groups} group records and {review.data.unsupported} unsupported records will not be restored.</p>
+ <ul>{review.data.contacts.map(c=><li key={c.uid}>{c.name} — {review.plan.skipped.some(x=>x.uid===c.uid)?"Skip existing":"Add"}</li>)}</ul>
+ <p>Only reviewed missing individual contacts will be sent to Radicale, including private fields and original Trash/archive status. Existing UIDs are rechecked. No overwrite. Stops on first failure; partial completion possible.</p>
+ {!withinRecoveryLimits(review.plan.ready)&&<p>Recovery requires 1–50 missing supported contacts totaling at most 4 MiB. Larger recoveries are not supported yet.</p>}
+ <button className="primary" disabled={disabled||!withinRecoveryLimits(review.plan.ready)} onClick={()=>{const ready=review.plan.ready;clear();onRestore(ready)}}>Restore missing contacts</button><button disabled={disabled} onClick={clear}>Cancel recovery</button></>}
+ </fieldset>;
 }
 function App(){
  const [client,C]=S(null),[books,B]=S([]),[book,K]=S(""),[cards,A]=S([]),[search,Q]=S(""),[filter,F]=S("all"),[edit,E]=S(null),[draft,D]=S(null),[msg,M]=S(""),[busy,U]=S(false),[newBook,N]=S("");
@@ -107,6 +124,8 @@ function App(){
  async function login(e){e.preventDefault();let form=e.currentTarget;let data=new FormData(form);await work(async()=>{const c=new Dav(data.get("username"),data.get("password"));form.reset();let b=await c.books();B(b);C(c);await load(c,b[0]?.href||"")});}
  async function downloadBook(){await work(async()=>{const fresh=await client.list(book);const payload=exportBook(fresh);if(!confirm("Export "+fresh.length+" vCards from this address book, including groups, Trash and private fields? The downloaded file is unencrypted. Your browser controls the destination."))return;const url=URL.createObjectURL(new Blob([payload],{type:"text/vcard;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="GoreeCloud-Contacts.vcf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);M("Export prepared. Keep the downloaded file private.");});}
  async function downloadEncrypted(password){await work(async()=>{const fresh=await client.list(book);const payload=await encryptedBook(fresh,password);try{const url=URL.createObjectURL(new Blob([payload],{type:"application/octet-stream"}));const a=document.createElement("a");a.href=url;a.download="GoreeCloud-Contacts.gccbackup";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);M("Encrypted backup prepared. Keep your passphrase separately.");}finally{payload.fill(0);}});}
+ async function previewRecovery(file,password,show){await work(async()=>{if(file.size<49||file.size>MAX_FILE)throw Error("Unsupported backup size.");const bytes=new Uint8Array(await file.arrayBuffer());let data;try{data=await unlockBackup(bytes,password);}finally{bytes.fill(0);}const fresh=await client.list(book);show({data,plan:planBatch(data.contacts,fresh)});});}
+ async function restoreMissing(ready){await work(async()=>{if(!withinRecoveryLimits(ready))throw Error("Unsupported recovery size.");const result=await client.importBatch(book,ready);const summary=batchSummary(result)+" Existing preview matches, groups and unsupported records were excluded.";F("all");Mode("any");Q("");try{await load(client,book);M(summary);}catch{M(summary+" Directory refresh failed; refresh manually.");}});}
  function start(old,group=false){Conflict(null);SetShare(null);E(old||null);D(old?{...old}:{name:"",email:[],phone:[],org:"",note:"",nickname:"",title:"",websites:[],birthday:"",anniversary:"",favorite:false,archived:false,addresses:[],relationships:[],group,members:[]});}
  function change(k,v){D(d=>({...d,[k]:v}));}
  function detail(field,index,next){D(d=>({...d,[field]:d[field].map((v,i)=>i===index?next:v)}));}
@@ -128,7 +147,7 @@ function App(){
  <fieldset><legend>Appearance and directory</legend><label>Theme<select value={theme} onChange={e=>Theme(e.target.value)}><option value="auto">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Directory sort<select value={sort} onChange={e=>Sort(e.target.value)}><option value="name">Name A–Z</option><option value="reverse">Name Z–A</option><option value="org">Organization</option></select></label>
  <label className="check"><input type="checkbox" checked={showPhotos} onChange={e=>ShowPhotos(e.target.checked)}/>Show contact photos in directory</label><label className="check"><input type="checkbox" checked={showDetails} onChange={e=>ShowDetails(e.target.checked)}/>Show secondary contact details</label><label className="check"><input type="checkbox" checked={compact} onChange={e=>Compact(e.target.checked)}/>Compact directory</label>
  <button disabled={!book||busy} onClick={()=>{F("all");Mode("duplicates");Q("");SetSettings(false)}}>Review possible duplicates</button></fieldset>
- <fieldset><legend>Data and privacy</legend><BackupPanel key={book} bookName={books.find(b=>b.href===book)?.name||"Selected book"} disabled={!book||busy} onExport={downloadEncrypted}/><button disabled={!book||busy} onClick={downloadBook}>Export address book</button><p>Import tools are in the directory. Credentials and preferences stay in this tab during the session. The web app cannot control operating-system screenshots. Photos are never fetched from external URLs.</p></fieldset><p>GoreeCloud Contacts 0.1.25 · Development preview · Radicale CardDAV</p><button className="primary" disabled={busy} onClick={()=>SetSettings(false)}>Done</button></section>:manage?<ManagePanel cards={manage} groups={groups} busy={busy} onCancel={()=>Manage(null)} onApply={(selected,action,target)=>work(async()=>{
+ <fieldset><legend>Data and privacy</legend><BackupPanel key={book} bookName={books.find(b=>b.href===book)?.name||"Selected book"} disabled={!book||busy} onExport={downloadEncrypted}/><RecoveryPanel key={"recovery:"+book} bookName={books.find(b=>b.href===book)?.name||"Selected book"} disabled={!book||busy} onPreview={previewRecovery} onRestore={restoreMissing}/><button disabled={!book||busy} onClick={downloadBook}>Export address book</button><p>Import tools are in the directory. Credentials and preferences stay in this tab during the session. The web app cannot control operating-system screenshots. Photos are never fetched from external URLs.</p></fieldset><p>GoreeCloud Contacts 0.1.26 · Development preview · Radicale CardDAV</p><button className="primary" disabled={busy} onClick={()=>SetSettings(false)}>Done</button></section>:manage?<ManagePanel cards={manage} groups={groups} busy={busy} onCancel={()=>Manage(null)} onApply={(selected,action,target)=>work(async()=>{
    Manage(null);const fresh=await client.list(book);const plan=action.startsWith("group-")?[groupPlan(selected,target,fresh,action)]:managePlan(selected,fresh,action);
    const result=await executeManage(plan,change=>client.save(book,makeCard(change.next,change.old),change.old));
    const summary=manageSummary(result);try{await load(client,book);M(summary);}catch{M(summary+" Directory refresh failed; refresh manually.")}
