@@ -141,3 +141,9 @@ Local 0.1.22 candidate verification: 53 Android unit tests, 43 web unit tests, s
 Action-specific bulk restoration preserves prior archive state. Edit HTTP 412 retains the draft and disables saving; fresh same-identity server version can be explicitly loaded, discarding the draft. No unconditional overwrite.
 
 Local 0.1.23 candidate verification: 54 Android, 44 web and six gateway tests passed; synthetic Chromium acceptance including bulk unarchive, Trash restoration and HTTP 412 draft retention/reload; web compilation and Android debug assembly passed. Physical device and live-service acceptance pending.
+
+### 0.1.24 candidate
+
+Bulk group membership uses a single conditional group write after preflighting the chosen group and selected same-book contacts. Group members with custom parameters, non-UUID URIs, duplicate or mixed member properties are not normalized. Authenticated snapshot envelope foundations use AES-256-GCM with randomized 16-byte salt and 12-byte nonce, PBKDF2-HMAC-SHA-256/600,000 iterations, authenticated version header, and bounded payloads. Codec only: no persistent storage or offline authentication/restore UI is enabled. Synthetic tests only.
+
+Local 0.1.24 candidate verification: 57 Android, 47 web and six gateway tests passed; full synthetic Chromium acceptance including stale-group rejection, group add/remove and unchanged contact resource revisions; web compilation, Android debug assembly and authenticated envelope rejection tests passed. Cross-client ciphertext interoperability, offline persistence/authentication, and handset/live-service acceptance pending.

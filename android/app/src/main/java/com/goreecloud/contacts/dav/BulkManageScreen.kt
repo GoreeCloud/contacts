@@ -9,11 +9,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-@Composable internal fun BulkManageScreen(cards:List<Card>,busy:Boolean,onCancel:()->Unit,onApply:(List<Card>,String)->Unit){
+@Composable internal fun BulkManageScreen(cards:List<Card>,groups:List<Card>,busy:Boolean,onCancel:()->Unit,onApply:(List<Card>,String,Card?)->Unit){
     var selected by remember{mutableStateOf(emptySet<String>())}
-    val actions=BulkManage.available(cards)
+    val actions=BulkManage.available(cards)+GroupMembership.actions(cards,groups)
+    val targets=groups.filter(GroupMembership::eligibleGroup)
+    var target by remember{mutableStateOf<Card?>(null)}
+    var groupMenu by remember{mutableStateOf(false)}
+    var actionMenu by remember{mutableStateOf(false)}
     var action by remember{mutableStateOf(actions.first().first)}
-    val candidates=cards.filter{BulkManage.eligible(it,action)}
+    val groupAction=action.startsWith("group-")
+    val candidates=cards.filter{if(groupAction)ContactTransfer.eligible(it) else BulkManage.eligible(it,action)}
     var preview by remember{mutableStateOf(false)}
     val chosen=candidates.filter{it.href in selected}
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -23,15 +28,21 @@ import androidx.compose.ui.unit.dp
         }
         Text("Selected: ${chosen.size} of ${BulkManage.LIMIT} maximum")
         if(!preview){
-            actions.forEach{(id,label)->Row(verticalAlignment=Alignment.CenterVertically){
-                RadioButton(selected=action==id,onClick={action=id;selected=emptySet()},enabled=!busy);Text(label)
-            }}
+            Box{
+                OutlinedButton(enabled=!busy,onClick={actionMenu=true},modifier=Modifier.fillMaxWidth()){Text(actions.first{it.first==action}.second)}
+                DropdownMenu(expanded=actionMenu,onDismissRequest={actionMenu=false}){actions.forEach{(id,label)->DropdownMenuItem(text={Text(label)},onClick={action=id;selected=emptySet();target=null;actionMenu=false})}}
+            }
+            if(groupAction)Box{
+                OutlinedButton(enabled=!busy,onClick={groupMenu=true},modifier=Modifier.fillMaxWidth()){Text(target?.name?:"Choose group")}
+                DropdownMenu(expanded=groupMenu,onDismissRequest={groupMenu=false}){targets.forEach{g->DropdownMenuItem(text={Text(g.name)},onClick={target=g;groupMenu=false})}}
+            }
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 TextButton(enabled=!busy,onClick={selected=candidates.take(BulkManage.LIMIT).map{it.href}.toSet()}){Text("Select first 25")}
                 TextButton(enabled=!busy,onClick={selected=emptySet()}){Text("Clear")}
             }
         }else{
-            Text(BulkManage.actions.first{it.first==action}.second,style=MaterialTheme.typography.titleMedium)
+            Text(actions.first{it.first==action}.second,style=MaterialTheme.typography.titleMedium)
+            if(groupAction)Text("Target group: "+target?.name+" · One conditional group update. Contact records are not changed.")
             if(action=="restore")Text("Restores each contact to its previous active or archived state.")
             Text("All selected revisions will be checked before any write. Writes stop on the first failure; partial completion is possible. No contact is deleted.")
         }
@@ -43,7 +54,7 @@ import androidx.compose.ui.unit.dp
                 }
             }
         }
-        Button(enabled=!busy&&chosen.isNotEmpty(),onClick={if(preview)onApply(chosen,action) else preview=true},modifier=Modifier.fillMaxWidth()){Text(if(preview)"Confirm changes" else "Review selection")}
+        Button(enabled=!busy&&chosen.isNotEmpty()&&(!groupAction||target!=null),onClick={if(preview)onApply(chosen,action,target) else preview=true},modifier=Modifier.fillMaxWidth()){Text(if(preview)"Confirm changes" else "Review selection")}
         TextButton(enabled=!busy,onClick=onCancel,modifier=Modifier.fillMaxWidth()){Text("Cancel")}
     }
 }
