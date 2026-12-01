@@ -16,7 +16,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const xml=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const cards=new Map();
 const book='/fixture/book/';
-let revision=0, reports=0;
+let revision=0, reports=0, failUid=null;
 const response=(href,props)=>'<d:response><d:href>'+href+'</d:href><d:propstat><d:prop>'+props+'</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
 const multi=s=>'<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'+s+'</d:multistatus>';
 const server=http.createServer(async(req,res)=>{
@@ -35,6 +35,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='PUT'){
    const old=cards.get(href);if(old?req.headers['if-match']!==old.tag:req.headers['if-none-match']!=='*'){res.writeHead(412).end();return;}
    let raw='';for await(const chunk of req)raw+=chunk;
+   if(failUid&&raw.includes('UID:'+failUid+'\r\n')){res.writeHead(503).end();return;}
    cards.set(href,{raw,tag:'"r'+ ++revision+'"'});res.writeHead(old?204:201).end();return;
   }
   if(req.method==='DELETE'){
@@ -81,7 +82,7 @@ try{
  const vcf=path.join(dir,'fixture-import.vcf');
  await fs.writeFile(vcf,'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:fixture-import\r\nFN:Élodie Example\r\nN:Example;Élodie;;;\r\nEMAIL:fixture@example.invalid\r\nTEL;TYPE=HOME:+1 (205) 555-0100\r\nNOTE:private fixture\r\nEND:VCARD\r\n');
  await cdp('DOM.enable');
- async function chooseFile(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'input[type=file]'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[vcf]});await wait(has('Import contact?'));}
+ async function chooseFile(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#single-file'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[vcf]});await wait(has('Import contact?'));}
  await chooseFile();await click('Cancel import');assert.equal(cards.size,1);
  await chooseFile();await click('Import contact');await wait(has('Contact imported.'));assert.equal(cards.size,2);
  assert.ok([...cards.values()].some(v=>v.raw.includes('NOTE:private fixture')));
@@ -117,8 +118,24 @@ try{
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await input('City / locality','Updated Town');await click('Remove relationship');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
  assert.match(detailCard(),/Updated Town/);assert.doesNotMatch(detailCard(),/X-GOREECLOUD-RELATED/);assert.match(detailCard(),/X-GOREECLOUD-FAVORITE:TRUE/);assert.match(detailCard(),/NOTE:private fixture/);
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await click('Remove address');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.doesNotMatch(detailCard(),/ADR;TYPE=HOME/);
+ // Sharing: saved fields only, cancellation creates no file, selected export omits private properties.
+ await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));
+ await click('Prepare contact share');await click('Cancel sharing');assert.equal((await fs.readdir(download)).filter(x=>x.endsWith('.vcf')).length,1);
+ await click('Prepare contact share');await toggle('Include email addresses');await click('Export selected fields');await wait(has('Selected contact fields exported.'));
+ let shared;for(let i=0;i<100;i++){shared=(await fs.readdir(download)).find(x=>x==='GoreeCloud-Contact.vcf');if(shared)break;await pause(100);}
+ assert.ok(shared);const minimal=await fs.readFile(path.join(download,shared),'utf8');assert.match(minimal,/FN:Élodie Example/);assert.match(minimal,/EMAIL:fixture@example.invalid/);assert.doesNotMatch(minimal,/UID:fixture-import|NOTE:|BDAY:|ADR:|TEL:|X-GOREECLOUD/);assert.equal(cards.size,3);
+ await click('Cancel');
+ const bulk=path.join(dir,'fixture-bulk.vcf');
+ const makeFixture=(id,name)=>'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:'+id+'\r\nFN:'+name+'\r\nN:'+name+';;;;\r\nEND:VCARD\r\n';
+ async function chooseBulk(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#bulk-file'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[bulk]});await wait(has('Import contacts?'));}
+ await fs.writeFile(bulk,makeFixture('fixture-import','Existing Name')+makeFixture('bulk-new','New Batch'));
+ await chooseBulk();await wait(has('1 existing UID matches'));await click('Cancel bulk import');assert.equal(cards.size,3);
+ await chooseBulk();await click('Confirm bulk import');await wait(has('1 confirmed added, 1 existing UID skipped, 0 unconfirmed, 0 not attempted'));assert.equal(cards.size,4);assert.match(detailCard(),/FN:Élodie Example/);
+ await fs.writeFile(bulk,makeFixture('bulk-first','First')+makeFixture('bulk-failure','Failure')+makeFixture('bulk-last','Last'));
+ failUid='bulk-failure';await chooseBulk();await click('Confirm bulk import');await wait(has('1 confirmed added, 0 existing UID skipped, 1 unconfirmed, 1 not attempted'));failUid=null;
+ assert.equal(cards.size,5);assert.ok([...cards.values()].some(v=>v.raw.includes('UID:bulk-first')));assert.ok(![...cards.values()].some(v=>v.raw.includes('UID:bulk-last')));
  await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);
- console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, address and relationship add/edit/remove, sign-out and empty storage.');
+ console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, address and relationship add/edit/remove, selected-field sharing, bulk import/cancel/skip/partial failure, sign-out and empty storage.');
 }finally{
  if(socket)socket.close();if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}
  await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});

@@ -33,6 +33,9 @@ class MainActivity:ComponentActivity(){
  var books by remember{mutableStateOf(emptyList<Book>())};var book by remember{mutableStateOf("")}
  var entries by remember{mutableStateOf(emptyList<Card>())};var query by remember{mutableStateOf("")};var filter by remember{mutableStateOf("all")}
  var mode by remember{mutableStateOf("any")};var sort by remember{mutableStateOf("name")}
+ var pendingBatch by remember{mutableStateOf<Triple<String,List<Card>,BatchPlan>?>(null)}
+ var shareFields by remember{mutableStateOf<ShareFields?>(null)}
+ var shareExport by remember{mutableStateOf(false)}
  var pendingImport by remember{mutableStateOf<Pair<String,Card>?>(null)}
  var choosingImport by remember{mutableStateOf(false)}
  var importBook by remember{mutableStateOf("")}
@@ -47,9 +50,9 @@ class MainActivity:ComponentActivity(){
  var exportCount by remember{mutableStateOf(0)}
  var exportConfirm by remember{mutableStateOf(false)}
  val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/vcard")){uri->
-    val bytes=pendingExport;pendingExport=null
+    val bytes=pendingExport;val individual=shareExport;pendingExport=null;shareExport=false
     if(uri!=null&&bytes!=null)task{
-      try{withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openOutputStream(uri,"w")).use{it.write(bytes)}};message="Address book exported. Keep the file private."}
+      try{withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openOutputStream(uri,"w")).use{it.write(bytes)}};message=if(individual)"Selected contact fields exported. Keep the file private." else "Address book exported. Keep the file private."}
       finally{bytes.fill(0)}
     }else{bytes?.fill(0)}
  }
@@ -59,6 +62,16 @@ class MainActivity:ComponentActivity(){
     if(uri!=null&&client!=null&&target==book&&!busy)task{
       val card=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{CardImport.parse(CardImport.readBounded(it))}}
       pendingImport=target to card
+    }
+ }
+ val bulkLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+    choosingImport=false
+    val target=importBook;importBook=""
+    val current=client
+    if(uri!=null&&current!=null&&target==book&&!busy)task{
+      val items=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{BulkImport.parse(BulkImport.readBounded(it))}}
+      val fresh=withContext(Dispatchers.IO){current.list(target)}
+      pendingBatch=Triple(target,items,BulkImport.plan(items,fresh))
     }
  }
  val contacts=entries.filter{!it.group};val groups=entries.filter{it.group}
@@ -125,11 +138,12 @@ class MainActivity:ComponentActivity(){
       Button(enabled=!busy&&data.name.isNotBlank(),onClick={val prior=old;task{withContext(Dispatchers.IO){c.save(book,data,prior)};if(!data.group&&data.archived!=(prior?.archived?:false)){filter=if(data.archived)"archive" else "all";mode="any";query=""};draft=null;old=null;load(c,book)}}){Text("Save")}
       OutlinedButton(enabled=!busy,onClick={draft=null;old=null}){Text("Cancel")}
    }
+   if(old!=null&&!data.group)OutlinedButton(enabled=!busy&&pendingExport==null,onClick={shareFields=ShareFields()}){Text("Prepare contact share")}
    if(old!=null)OutlinedButton(enabled=!busy,onClick={confirmDelete=true}){Text("Delete permanently")}
    }
  }else{
    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-      OutlinedButton(enabled=!busy&&!choosingImport,onClick={pendingImport=null;mode="any";sort="name";pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();entries=emptyList();book="";filter="all";query="";user="";message=""}){Text("Sign out")}
+      OutlinedButton(enabled=!busy&&!choosingImport,onClick={pendingImport=null;pendingBatch=null;shareFields=null;mode="any";sort="name";pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();entries=emptyList();book="";filter="all";query="";user="";message=""}){Text("Sign out")}
       OutlinedButton(enabled=!busy,onClick={newBook=true}){Text("New address book")}
    }
    if(books.isEmpty())Text("No address books. Create one to begin.")
@@ -159,12 +173,39 @@ class MainActivity:ComponentActivity(){
          Box{OutlinedButton(enabled=!busy,onClick={showSort=true}){Text(sorts.first{it.first==sort}.second)};DropdownMenu(expanded=showSort,onDismissRequest={showSort=false}){sorts.forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={sort=id;showSort=false})}}}
          OutlinedButton(enabled=!busy&&!choosingImport&&pendingImport==null&&book.isNotEmpty(),onClick={importBook=book;choosingImport=true;try{importLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}}){Text("Import vCard")}
       }
+      OutlinedButton(enabled=!busy&&!choosingImport&&pendingImport==null&&pendingBatch==null&&book.isNotEmpty(),onClick={importBook=book;choosingImport=true;try{bulkLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}}){Text("Import multiple vCards")}
       if(mode=="duplicates"&&filter!="groups")Text("Possible matches only; no automatic merge.",style=MaterialTheme.typography.bodySmall)
       OutlinedTextField(query,{query=it},label={Text("Search directory")},singleLine=true,modifier=Modifier.fillMaxWidth())
       Text("${shown.size} entries")
       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){items(shown,key={it.href}){item->OutlinedButton(enabled=!busy,onClick={old=item;draft=item},modifier=Modifier.fillMaxWidth()){Column(Modifier.weight(1f)){Text(item.name+(if(item.favorite&&!item.group)" ★" else ""));Text(if(item.group)"${item.members.size} members" else item.email.firstOrNull()?:item.phone.firstOrNull()?:item.org)}}}}
    }
    if(newBook)AlertDialog(onDismissRequest={if(!busy)newBook=false},title={Text("Create address book")},text={OutlinedTextField(bookName,{bookName=it},label={Text("Name")})},confirmButton={Button(enabled=!busy&&bookName.isNotBlank(),onClick={task{val b=withContext(Dispatchers.IO){c.createBook(bookName)};books=withContext(Dispatchers.IO){c.books()};newBook=false;bookName="";filter="all";load(c,b)}}){Text("Create")}},dismissButton={TextButton(onClick={newBook=false},enabled=!busy){Text("Cancel")}})
+ }
+ if(pendingBatch!=null&&c!=null){
+    val (target,items,plan)=pendingBatch!!
+    AlertDialog(onDismissRequest={if(!busy)pendingBatch=null},title={Text("Import contacts?")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+       Text("Address book: "+(books.find{it.href==target}?.name?:target))
+       Text("${items.size} contacts · ${plan.ready.size} new · ${plan.skipped.size} existing UID matches")
+       val skipped=plan.skipped.map{it.uid}.toSet()
+       items.forEach{Text(it.name+" — "+if(it.uid in skipped)"Skip existing" else "Add")}
+       Text("All fields including private metadata go to Radicale. No overwrite. Individual cards only. Stops on first failure and may partially complete. Refresh before retrying.")
+    }},confirmButton={Button(enabled=!busy&&target==book,onClick={task{
+       pendingBatch=null
+       val result=withContext(Dispatchers.IO){c.importBatch(target,items)}
+       filter="all";mode="any";query=""
+       try{load(c,target);message=result.summary()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){message=result.summary()+" Directory refresh failed; refresh manually."}
+    }}){Text("Confirm bulk import")}},dismissButton={TextButton(enabled=!busy,onClick={pendingBatch=null}){Text("Cancel")}})
+ }
+ if(shareFields!=null&&old!=null&&!old!!.group&&c!=null){
+    val fields=shareFields!!;val saved=old!!
+    AlertDialog(onDismissRequest={shareFields=null},title={Text("Share saved contact")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+       Text("Always includes saved name: "+saved.name+". Select additional fields. Notes, addresses, dates, original UID, group membership and other metadata are excluded. Unencrypted vCard; choose a trusted recipient.")
+       Row{Checkbox(checked=fields.email,onCheckedChange={shareFields=fields.copy(email=it)});Text("Include email addresses",Modifier.padding(top=12.dp))}
+       Row{Checkbox(checked=fields.phone,onCheckedChange={shareFields=fields.copy(phone=it)});Text("Include phone numbers",Modifier.padding(top=12.dp))}
+       Row{Checkbox(checked=fields.org,onCheckedChange={shareFields=fields.copy(org=it)});Text("Include organization",Modifier.padding(top=12.dp))}
+    }},confirmButton={Button(enabled=!busy&&pendingExport==null,onClick={try{
+       pendingExport=ContactShare.encode(saved,fields);shareExport=true;shareFields=null;exportLauncher.launch("GoreeCloud-Contact.vcf")
+    }catch(e:Exception){pendingExport?.fill(0);pendingExport=null;shareExport=false;shareFields=null;message="Unable to prepare contact share."}}){Text("Choose destination")}},dismissButton={TextButton(onClick={shareFields=null}){Text("Cancel")}})
  }
  if(pendingImport!=null&&c!=null){
     val (target,card)=pendingImport!!

@@ -82,5 +82,9 @@ class Dav(user:String,password:String) {
         CardImport.assertNew(validated,list(book))
         req("PUT",CardImport.path(book,validated.uid),validated.raw,mapOf("If-None-Match" to "*"),"text/vcard; charset=utf-8")
     }
+    fun importBatch(book:String,cards:List<Card>):BatchResult{
+        val existing=list(book)
+        return BulkImport.execute(cards,existing){card->req("PUT",CardImport.path(book,card.uid),card.raw,mapOf("If-None-Match" to "*"),"text/vcard; charset=utf-8")}
+    }
     fun remove(book:String,old:Card){revision(old,book);require(old.href.endsWith(".vcf"));req("DELETE",old.href,null,mapOf("If-Match" to old.etag))}
 }

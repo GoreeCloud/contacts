@@ -1,5 +1,6 @@
 import {parse} from './cards.js';
 import {readCard,assertImportNew,importPath} from './import.js';
+import {executeBatch} from './bulk.js';
 const DAV='DAV:',CARD='urn:ietf:params:xml:ns:carddav';
 const prop=(node,ns,k)=>node.getElementsByTagNameNS(ns,k)[0];
 const escXml=s=>s.replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[x]));
@@ -13,5 +14,6 @@ export class Dav {
  async list(book){return (await this.xml("REPORT",book,'<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><c:address-data/></d:prop><c:filter/></c:addressbook-query>',"1")).map(x=>{const raw=prop(x.p,CARD,"address-data")?.textContent,etag=prop(x.p,DAV,"getetag")?.textContent;if(!raw||!etag||!x.href.startsWith(book)||!x.href.endsWith(".vcf"))throw Error("Incomplete or out-of-book contact response.");return {...parse(raw),href:x.href,etag};});}
  async save(book,raw,old){const href=old?.href||book+crypto.randomUUID()+".vcf";if(!href.startsWith(book)||old&&!/^"[^"\r\n]+"$/.test(old.etag))throw Error("Missing safe revision.");await this.req("PUT",href,raw,{"Content-Type":"text/vcard; charset=utf-8",...(old?{"If-Match":old.etag}:{"If-None-Match":"*"})});}
  async importCard(book,card){const validated=readCard(new TextEncoder().encode(card.raw));const fresh=await this.list(book);assertImportNew(validated,fresh);await this.req("PUT",await importPath(book,validated.uid),validated.raw,{"Content-Type":"text/vcard; charset=utf-8","If-None-Match":"*"});}
+ async importBatch(book,cards){const existing=await this.list(book);return executeBatch(cards,existing,async card=>this.req("PUT",await importPath(book,card.uid),card.raw,{"Content-Type":"text/vcard; charset=utf-8","If-None-Match":"*"}));}
  async remove(book,old){if(!old.href.startsWith(book)||!/^"[^"\r\n]+"$/.test(old.etag))throw Error("Missing safe revision.");await this.req("DELETE",old.href,undefined,{"If-Match":old.etag});}
 }
