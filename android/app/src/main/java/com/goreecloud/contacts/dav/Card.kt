@@ -1,7 +1,7 @@
 package com.goreecloud.contacts.dav
 
 import java.util.UUID
-data class Card(val uid:String="", val name:String="", val email:List<String> = emptyList(), val phone:List<String> = emptyList(), val org:String="", val note:String="", val group:Boolean=false, val members:List<String> = emptyList(), val raw:String="", val href:String="", val etag:String="",val nickname:String="",val title:String="",val websites:List<String> = emptyList(),val birthday:String="",val anniversary:String="",val favorite:Boolean=false,val archived:Boolean=false,val addresses:List<PostalAddress> = emptyList(),val relationships:List<Relationship> = emptyList(),val unsupportedAddresses:Int=0,val unsupportedRelationships:Int=0,val photoEdit:String?=null)
+data class Card(val uid:String="", val name:String="", val email:List<String> = emptyList(), val phone:List<String> = emptyList(), val org:String="", val note:String="", val group:Boolean=false, val members:List<String> = emptyList(), val raw:String="", val href:String="", val etag:String="",val nickname:String="",val title:String="",val websites:List<String> = emptyList(),val birthday:String="",val anniversary:String="",val favorite:Boolean=false,val archived:Boolean=false,val addresses:List<PostalAddress> = emptyList(),val relationships:List<Relationship> = emptyList(),val unsupportedAddresses:Int=0,val unsupportedRelationships:Int=0,val photoEdit:String?=null,val phoneEdits:List<LabeledValue>?=null,val emailEdits:List<LabeledValue>?=null)
 object Cards {
     fun lines(raw:String)=raw.replace(Regex("\\r?\\n[ \\t]"),"").split(Regex("\\r?\\n")).filter { it.isNotEmpty() }
     fun key(s:String)=s.substringBefore(':').substringBefore(';').substringAfterLast('.').uppercase()
@@ -74,6 +74,10 @@ object Cards {
             changed.add("PHOTO")
             PhotoProperty.line(data.photoEdit,old?.let{values(it.raw,"VERSION").firstOrNull()}?:"3.0")
         }else null
+        val typed=mutableListOf<String>()
+        if(!data.group)for((k,edits) in listOf("TEL" to data.phoneEdits,"EMAIL" to data.emailEdits)){
+            if(edits!=null){changed.add(k);typed.addAll(LabeledValues.encode(old?.raw.orEmpty(),k,edits,old?.let{values(it.raw,"VERSION").firstOrNull()}?:"3.0"))}
+        }
         val details=if(data.group)DetailChanges() else Details.changes(data,old?.raw.orEmpty(),old?.let{values(it.raw,"VERSION").firstOrNull()}?:"3.0")
         val l=if(old!=null)lines(old.raw).filter{key(it)!="END"&&key(it)!in changed&&details.keep(it)}.toMutableList() else mutableListOf("BEGIN:VCARD","VERSION:3.0","UID:"+UUID.randomUUID(),"N:"+escape(data.name.trim())+";;;;")
         require(l.any{key(it)=="BEGIN"}&&l.any{key(it)=="VERSION"}){"Unsupported vCard."}
@@ -83,8 +87,8 @@ object Cards {
             val k=if(old!=null&&values(old.raw,"KIND").contains("group"))"MEMBER" else "X-ADDRESSBOOKSERVER-MEMBER"
             if("MEMBER" in changed)data.members.distinct().forEach{ require(it.matches(Regex("[A-Za-z0-9._@+-]{1,200}"))){"Unsupported member UID."};l.add(k+":urn:uuid:"+it) }
         } else {
-            mapOf("EMAIL" to data.email,"TEL" to data.phone,"ORG" to listOf(data.org),"NOTE" to listOf(data.note)).forEach{(k,vs)->if(k in changed)vs.filter{it.isNotBlank()}.forEach{l.add(k+":"+escape(it.trim()))}}
+            mapOf("EMAIL" to data.email,"TEL" to data.phone,"ORG" to listOf(data.org),"NOTE" to listOf(data.note)).forEach{(k,vs)->if(k in changed&&!(k=="TEL"&&data.phoneEdits!=null)&&!(k=="EMAIL"&&data.emailEdits!=null))vs.filter{it.isNotBlank()}.forEach{l.add(k+":"+escape(it.trim()))}}
         }
-        return (l+extras.second+details.add+listOfNotNull(photoLine)+"END:VCARD").joinToString("\r\n",postfix="\r\n"){fold(it)}
+        return (l+extras.second+details.add+typed+listOfNotNull(photoLine)+"END:VCARD").joinToString("\r\n",postfix="\r\n"){fold(it)}
     }
 }
