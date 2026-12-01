@@ -597,7 +597,7 @@ class MainActivity:ComponentActivity(){
           val envelope=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{BackupRecovery.readBounded(it)}}
           val data=try{withContext(Dispatchers.Default){BackupRecovery.unlock(envelope,secret)}}finally{envelope.fill(0)}
           val fresh=withContext(Dispatchers.IO){c.list(target)}
-          recoveryReview=RecoveryReview(target,data,BulkImport.plan(data.contacts,fresh))
+          recoveryReview=RecoveryReview(target,data,BulkImport.plan(data.contacts,fresh),GroupRecovery.preview(data.groupCards,fresh))
        }finally{secret.fill('\u0000')}}
     }){Text("Unlock and review")}},dismissButton={TextButton(enabled=!busy,onClick={closeRecovery()}){Text("Cancel")}})
  }
@@ -606,7 +606,20 @@ class MainActivity:ComponentActivity(){
     AlertDialog(properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={if(!busy)recoveryReview=null},title={Text("Review backup recovery")},text={Column(Modifier.verticalScroll(rememberScrollState())){
        Text("Destination: "+(books.find{it.href==review.target}?.name?:"Selected book"))
        Text("${review.plan.ready.size} missing contacts · ${review.plan.skipped.size} existing UID matches")
-       Text("${review.data.groups} group records and ${review.data.unsupported} unsupported records will not be restored.")
+       Text(review.data.groups.toString()+" group records · "+(review.data.groups-review.data.groupCards.size)+" unsupported groups · "+review.data.unsupported+" unsupported contacts")
+       Text("Group recovery is separate. Restore missing individual contacts first, then reopen this backup. Only verified active members in the selected book can be linked. Existing group UIDs are skipped.")
+       review.groupPlans.forEach{plan->
+          Text(plan.group.name+" — "+plan.status,style=MaterialTheme.typography.titleSmall)
+          if(plan.ready){
+             Text(if(plan.members.isEmpty())"No members" else plan.members.joinToString(", "){it.name})
+             OutlinedButton(enabled=!busy&&review.target==book,onClick={task{
+                recoveryReview=null
+                withContext(Dispatchers.IO){c.restoreGroup(review.target,plan)}
+                filter="groups";mode="any";query=""
+                try{load(c,review.target);message="Group restored and verified."}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){message="Group restored and verified. Refresh directory manually."}
+             }}){Text("Restore group: "+plan.group.name)}
+          }
+       }
        val skipped=review.plan.skipped.map{it.uid}.toSet()
        review.data.contacts.forEach{Text(it.name+" — "+if(it.uid in skipped)"Skip existing" else "Add")}
        Text("Only reviewed missing individual contacts will be sent to Radicale, including private fields and original Trash/archive status. Existing UIDs are rechecked. No overwrite. Stops on first failure; partial completion possible.")
@@ -626,7 +639,7 @@ class MainActivity:ComponentActivity(){
     fun closeBackup(){pass="";confirmPass="";backupOpen=false}
     AlertDialog(properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={if(!busy)closeBackup()},title={Text("Encrypted address book backup")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
        Text("Address book: "+(books.find{it.href==book}?.name?:"Selected book"))
-       Text("Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are saved. Recovery can add missing supported individual contacts; groups and unsupported records cannot be restored yet. A lost passphrase cannot be recovered.")
+       Text("Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are saved. Recovery can add missing supported individual contacts and separately restore simple groups with verified active members. Unsupported records are excluded. A lost passphrase cannot be recovered.")
        OutlinedTextField(pass,{if(it.length<=256)pass=it},label={Text("Backup passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=!busy)
        OutlinedTextField(confirmPass,{if(it.length<=256)confirmPass=it},label={Text("Confirm backup passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=!busy)
        Text("Use a unique passphrase of at least 12 characters, not your Radicale password.")

@@ -1,6 +1,7 @@
 import {parse} from './cards.js';
 import {readCard,assertImportNew,importPath} from './import.js';
 import {executeBatch} from './bulk.js';
+import {verifyGroup,groupConfirmed} from './group-recovery.js';
 const DAV='DAV:',CARD='urn:ietf:params:xml:ns:carddav';
 const prop=(node,ns,k)=>node.getElementsByTagNameNS(ns,k)[0];
 const escXml=s=>s.replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[x]));
@@ -16,5 +17,6 @@ export class Dav {
  async save(book,raw,old){const href=old?.href||book+crypto.randomUUID()+".vcf";if(!href.startsWith(book)||old&&!/^"[^"\r\n]+"$/.test(old.etag))throw Error("Missing safe revision.");await this.req("PUT",href,raw,{"Content-Type":"text/vcard; charset=utf-8",...(old?{"If-Match":old.etag}:{"If-None-Match":"*"})});}
  async importCard(book,card){const validated=readCard(new TextEncoder().encode(card.raw));const fresh=await this.list(book);assertImportNew(validated,fresh);await this.req("PUT",await importPath(book,validated.uid),validated.raw,{"Content-Type":"text/vcard; charset=utf-8","If-None-Match":"*"});}
  async importBatch(book,cards){const existing=await this.list(book);return executeBatch(cards,existing,async card=>this.req("PUT",await importPath(book,card.uid),card.raw,{"Content-Type":"text/vcard; charset=utf-8","If-None-Match":"*"}));}
+ async restoreGroup(book,plan){const group=verifyGroup(plan,await this.list(book));await this.req("PUT",await importPath(book,group.uid),group.raw,{"Content-Type":"text/vcard; charset=utf-8","If-None-Match":"*"});if(!groupConfirmed(group,await this.list(book)))throw Error("CardDAV group creation unconfirmed. Refresh before retrying.");}
  async remove(book,old){if(!old.href.startsWith(book)||!/^"[^"\r\n]+"$/.test(old.etag))throw Error("Missing safe revision.");await this.req("DELETE",old.href,undefined,{"If-Match":old.etag});}
 }

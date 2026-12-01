@@ -5,8 +5,8 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 
-data class RecoveryData(val contacts:List<Card>,val groups:Int,val unsupported:Int)
-data class RecoveryReview(val target:String,val data:RecoveryData,val plan:BatchPlan){
+data class RecoveryData(val contacts:List<Card>,val groups:Int,val unsupported:Int,val groupCards:List<Card> = emptyList())
+data class RecoveryReview(val target:String,val data:RecoveryData,val plan:BatchPlan,val groupPlans:List<GroupRecoveryPlan> = emptyList()){
     val canRestore get()=BackupRecovery.withinLimits(plan.ready)
 }
 object BackupRecovery {
@@ -25,7 +25,7 @@ object BackupRecovery {
         require(bytes.size in 1..OfflineEnvelope.MAX_BYTES){"Unsupported backup size."}
         val raw=try{Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()}catch(e:java.nio.charset.CharacterCodingException){throw IllegalArgumentException("Unsupported backup encoding.")}
         require(!raw.contains(0.toChar())&&!Regex("\\r(?!\\n)").containsMatchIn(raw)){"Unsupported backup control characters."}
-        val cards=mutableListOf<Card>();val uids=mutableSetOf<String>()
+        val cards=mutableListOf<Card>();val groupCards=mutableListOf<Card>();val uids=mutableSetOf<String>()
         var groups=0;var unsupported=0;var count=0;var current:StringBuilder?=null;var recordLines=0
         for(line in raw.lineSequence()){
             if(line.equals("BEGIN:VCARD",true)){require(current==null){"Unsupported nested backup record."};current=StringBuilder("BEGIN:VCARD\r\n");recordLines=1;continue}
@@ -41,12 +41,12 @@ object BackupRecovery {
             val uid=Cards.values(record,"UID")
             require(uid.size==1&&uid[0].isNotBlank()&&uids.add(uid[0])){"Unsupported backup: missing or repeated UID."}
             val kinds=Cards.values(record,"KIND")+Cards.values(record,"X-ADDRESSBOOKSERVER-KIND")
-            if(kinds.any{it.equals("group",true)}||lines.any{Cards.key(it) in setOf("MEMBER","X-ADDRESSBOOKSERVER-MEMBER")}){groups++;continue}
+            if(kinds.any{it.equals("group",true)}||lines.any{Cards.key(it) in setOf("MEMBER","X-ADDRESSBOOKSERVER-MEMBER")}){groups++;try{groupCards.add(GroupRecovery.parse(record))}catch(_:IllegalArgumentException){};continue}
             val data=record.toByteArray(Charsets.UTF_8)
             try{cards.add(CardImport.parse(data))}catch(e:IllegalArgumentException){unsupported++}finally{data.fill(0)}
         }
         require(current==null&&count>0){"Unsupported incomplete or empty backup."}
-        return RecoveryData(cards,groups,unsupported)
+        return RecoveryData(cards,groups,unsupported,groupCards)
     }
     fun withinLimits(cards:List<Card>)=cards.size in 1..BulkImport.COUNT&&cards.sumOf{it.raw.toByteArray(Charsets.UTF_8).size}<=BulkImport.LIMIT
 }

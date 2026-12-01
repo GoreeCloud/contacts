@@ -60,7 +60,7 @@ object ContactPreferences{
                 SettingAction("Import a contact","Choose one vCard",R.drawable.gc_upload,bookAvailable&&!busy,onImport)
                 SettingAction("Import multiple contacts","Up to 50 individual vCards",R.drawable.gc_upload,bookAvailable&&!busy,onBulk)
                 SettingAction("Encrypted backup","Save a passphrase-protected address book",R.drawable.gc_shield,bookAvailable&&!busy,onBackup)
-                SettingAction("Recover from encrypted backup","Preview and add missing individual contacts",R.drawable.gc_upload,bookAvailable&&!busy,onRecover)
+                SettingAction("Recover from encrypted backup","Preview missing contacts and eligible groups",R.drawable.gc_upload,bookAvailable&&!busy,onRecover)
                 SettingAction("Export address book","Save an unencrypted vCard backup",R.drawable.gc_download,bookAvailable&&!busy,onExport)
             }
             SettingGroup("GoreeShield privacy"){

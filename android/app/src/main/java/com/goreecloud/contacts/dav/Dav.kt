@@ -88,5 +88,10 @@ class Dav(user:String,password:String) {
         val existing=list(book)
         return BulkImport.execute(cards,existing){card->req("PUT",CardImport.path(book,card.uid),card.raw,mapOf("If-None-Match" to "*"),"text/vcard; charset=utf-8")}
     }
+    fun restoreGroup(book:String,plan:GroupRecoveryPlan){
+        val group=GroupRecovery.verify(plan,list(book))
+        req("PUT",CardImport.path(book,group.uid),group.raw,mapOf("If-None-Match" to "*"),"text/vcard; charset=utf-8")
+        require(GroupRecovery.confirmed(group,list(book))){"CardDAV group creation unconfirmed. Refresh before retrying."}
+    }
     fun remove(book:String,old:Card){revision(old,book);require(old.href.endsWith(".vcf"));req("DELETE",old.href,null,mapOf("If-Match" to old.etag))}
 }

@@ -111,8 +111,18 @@ try{
  await cdp('DOM.enable');
  async function chooseBackup(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#encrypted-recovery-file'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[path.join(download,backup)]});await wait(has('Backup selected.'));}
  await chooseBackup();await input('Recovery passphrase','wrong-passphrase');await click('Unlock and review');await wait(has('wrong passphrase or damaged file'));assert.equal(cards.size,2);
- await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('Review backup recovery'));await wait(has('0 missing contacts · 1 existing UID matches'));assert.ok(await js(has('1 group records and 0 unsupported records')));
- assert.ok(await js('[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==="Restore missing contacts").disabled'));assert.equal(cards.size,2);await click('Cancel recovery');await click('Done');
+ await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('Review backup recovery'));await wait(has('0 missing contacts · 1 existing UID matches'));assert.ok(await js(has('1 group records · 0 unsupported groups · 0 unsupported contacts')));assert.ok(await js(has('Skip existing UID')));
+ assert.ok(await js('[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==="Restore missing contacts").disabled'));assert.equal(cards.size,2);await click('Cancel recovery');
+ // Simulate an independently deleted group in the synthetic server, never a real contact.
+ const missingGroup=[...cards].find(([,c])=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.ok(missingGroup);cards.delete(missingGroup[0]);
+ const memberBefore=[...cards.values()][0];const originalTag=memberBefore.tag,originalRaw=memberBefore.raw;
+ await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('Restore group: Synthetic Group'));
+ await click('Cancel recovery');assert.equal(cards.size,1);
+ await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('Restore group: Synthetic Group'));memberBefore.tag='"group-recovery-external-change"';
+ await click('Restore group: Synthetic Group');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,1);memberBefore.tag=originalTag;
+ await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('Restore group: Synthetic Group'));
+ await click('Restore group: Synthetic Group');await wait(has('Group restored and verified.'));assert.equal(cards.size,2);assert.equal(memberBefore.tag,originalTag);assert.equal(memberBefore.raw,originalRaw);assert.equal([...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group')).raw,group.raw);
+ await click('Done');await click('All contacts');
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));
  const entry=[...cards].find(([,v])=>v.raw.includes('Updated Contact'));entry[1].tag='"external-change"';await click('Move to Trash');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,2);await click('Cancel');await click('Refresh');await wait(has('Updated Contact'));await js('document.querySelector(".entry").click()');await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
  assert.match(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED:TRUE/);assert.equal(group.raw,[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group')).raw);
