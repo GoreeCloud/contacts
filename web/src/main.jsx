@@ -8,7 +8,7 @@ import {createRoot} from "react-dom/client";
 import {Dav,RevisionConflict} from "./dav.js";
 import {addressLabels,addressTypes,relationTypes,newAddress,newRelationship} from "./details.js";
 import {makeCard,unfold,key,values,labeledRows,nameParts,primaryLine} from "./cards.js";
-import {exportBook} from "./export.js";
+import {exportBook,encryptedBook} from "./export.js";
 import {directory,duplicatePaths,sectionStarts} from "./directory.js";
 import {readCard,IMPORT_LIMIT} from "./import.js";
 import {readBatch,BULK_LIMIT,planBatch,batchSummary} from "./bulk.js";
@@ -75,6 +75,16 @@ function ManagePanel({cards,groups,busy,onCancel,onApply}){
  <button className="primary" disabled={busy||!chosen.length||groupAction&&!targets.some(g=>g.href===target)} onClick={()=>preview?onApply(chosen,action,targets.find(g=>g.href===target)):Preview(true)}>{preview?"Confirm changes":"Review selection"}</button>{preview&&<button disabled={busy} onClick={()=>Preview(false)}>Back to selection</button>}<button disabled={busy} onClick={onCancel}>Cancel management</button></section>;
 }
 
+function BackupPanel({bookName,disabled,onExport}){
+ const [expanded,Expand]=S(false),[pass,Pass]=S(""),[again,Again]=S("");
+ function clear(){Pass("");Again("");Expand(false)}
+ return <>{!expanded?<button type="button" disabled={disabled} onClick={()=>Expand(true)}>Encrypted backup</button>:<form onSubmit={e=>{e.preventDefault();if(disabled||pass.length<12||pass.length>256||pass!==again)return;const secret=pass;clear();onExport(secret)}}>
+ <h3>Encrypted address book backup</h3><p>Address book: {bookName}</p><p>Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are downloaded. Restoration inside Contacts is not available yet. A lost passphrase cannot be recovered.</p>
+ <label>Backup passphrase<input type="password" autoComplete="new-password" minLength={12} maxLength={256} value={pass} onChange={e=>Pass(e.target.value)} required disabled={disabled}/></label>
+ <label>Confirm backup passphrase<input type="password" autoComplete="new-password" minLength={12} maxLength={256} value={again} onChange={e=>Again(e.target.value)} required disabled={disabled}/></label>
+ <p>Use a unique passphrase of at least 12 characters, not your Radicale password.</p>
+ <button className="primary" disabled={disabled||pass.length<12||pass.length>256||pass!==again}>Encrypt and save</button><button type="button" disabled={disabled} onClick={clear}>Cancel backup</button></form>}</>;
+}
 function App(){
  const [client,C]=S(null),[books,B]=S([]),[book,K]=S(""),[cards,A]=S([]),[search,Q]=S(""),[filter,F]=S("all"),[edit,E]=S(null),[draft,D]=S(null),[msg,M]=S(""),[busy,U]=S(false),[newBook,N]=S("");
  const [read,SetRead]=S(initialRead),[autoRefresh,AutoRefresh]=S(false),[manage,Manage]=S(null);
@@ -96,6 +106,7 @@ function App(){
  },[autoRefresh,client,book,busy,settings,draft,incoming,batch,manage,search,read]);
  async function login(e){e.preventDefault();let form=e.currentTarget;let data=new FormData(form);await work(async()=>{const c=new Dav(data.get("username"),data.get("password"));form.reset();let b=await c.books();B(b);C(c);await load(c,b[0]?.href||"")});}
  async function downloadBook(){await work(async()=>{const fresh=await client.list(book);const payload=exportBook(fresh);if(!confirm("Export "+fresh.length+" vCards from this address book, including groups, Trash and private fields? The downloaded file is unencrypted. Your browser controls the destination."))return;const url=URL.createObjectURL(new Blob([payload],{type:"text/vcard;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="GoreeCloud-Contacts.vcf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);M("Export prepared. Keep the downloaded file private.");});}
+ async function downloadEncrypted(password){await work(async()=>{const fresh=await client.list(book);const payload=await encryptedBook(fresh,password);try{const url=URL.createObjectURL(new Blob([payload],{type:"application/octet-stream"}));const a=document.createElement("a");a.href=url;a.download="GoreeCloud-Contacts.gccbackup";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);M("Encrypted backup prepared. Keep your passphrase separately.");}finally{payload.fill(0);}});}
  function start(old,group=false){Conflict(null);SetShare(null);E(old||null);D(old?{...old}:{name:"",email:[],phone:[],org:"",note:"",nickname:"",title:"",websites:[],birthday:"",anniversary:"",favorite:false,archived:false,addresses:[],relationships:[],group,members:[]});}
  function change(k,v){D(d=>({...d,[k]:v}));}
  function detail(field,index,next){D(d=>({...d,[field]:d[field].map((v,i)=>i===index?next:v)}));}
@@ -117,7 +128,7 @@ function App(){
  <fieldset><legend>Appearance and directory</legend><label>Theme<select value={theme} onChange={e=>Theme(e.target.value)}><option value="auto">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Directory sort<select value={sort} onChange={e=>Sort(e.target.value)}><option value="name">Name A–Z</option><option value="reverse">Name Z–A</option><option value="org">Organization</option></select></label>
  <label className="check"><input type="checkbox" checked={showPhotos} onChange={e=>ShowPhotos(e.target.checked)}/>Show contact photos in directory</label><label className="check"><input type="checkbox" checked={showDetails} onChange={e=>ShowDetails(e.target.checked)}/>Show secondary contact details</label><label className="check"><input type="checkbox" checked={compact} onChange={e=>Compact(e.target.checked)}/>Compact directory</label>
  <button disabled={!book||busy} onClick={()=>{F("all");Mode("duplicates");Q("");SetSettings(false)}}>Review possible duplicates</button></fieldset>
- <fieldset><legend>Data and privacy</legend><button disabled={!book||busy} onClick={downloadBook}>Export address book</button><p>Import tools are in the directory. Credentials and preferences stay in this tab during the session. The web app cannot control operating-system screenshots. Photos are never fetched from external URLs.</p></fieldset><p>GoreeCloud Contacts 0.1.24 · Development preview · Radicale CardDAV</p><button className="primary" onClick={()=>SetSettings(false)}>Done</button></section>:manage?<ManagePanel cards={manage} groups={groups} busy={busy} onCancel={()=>Manage(null)} onApply={(selected,action,target)=>work(async()=>{
+ <fieldset><legend>Data and privacy</legend><BackupPanel key={book} bookName={books.find(b=>b.href===book)?.name||"Selected book"} disabled={!book||busy} onExport={downloadEncrypted}/><button disabled={!book||busy} onClick={downloadBook}>Export address book</button><p>Import tools are in the directory. Credentials and preferences stay in this tab during the session. The web app cannot control operating-system screenshots. Photos are never fetched from external URLs.</p></fieldset><p>GoreeCloud Contacts 0.1.25 · Development preview · Radicale CardDAV</p><button className="primary" disabled={busy} onClick={()=>SetSettings(false)}>Done</button></section>:manage?<ManagePanel cards={manage} groups={groups} busy={busy} onCancel={()=>Manage(null)} onApply={(selected,action,target)=>work(async()=>{
    Manage(null);const fresh=await client.list(book);const plan=action.startsWith("group-")?[groupPlan(selected,target,fresh,action)]:managePlan(selected,fresh,action);
    const result=await executeManage(plan,change=>client.save(book,makeCard(change.next,change.old),change.old));
    const summary=manageSummary(result);try{await load(client,book);M(summary);}catch{M(summary+" Directory refresh failed; refresh manually.")}

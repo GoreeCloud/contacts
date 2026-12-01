@@ -99,6 +99,15 @@ try{
  autoConfirm=true;await click('Export address book');await wait(has('Export prepared'));
  let file;for(let i=0;i<100;i++){file=(await fs.readdir(download)).find(x=>x.endsWith('.vcf'));if(file)break;await pause(100);}
  assert.ok(file);const data=await fs.readFile(path.join(download,file),'utf8');assert.equal(data.match(/BEGIN:VCARD/g).length,2);assert.match(data,/Updated Contact/);assert.match(data,/X-ADDRESSBOOKSERVER-MEMBER/);
+ await click('Settings');await click('Encrypted backup');await input('Backup passphrase','fixture-backup-only');await input('Confirm backup passphrase','mismatch-passphrase');
+ assert.ok(await js('[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==="Encrypt and save").disabled'));
+ await click('Cancel backup');assert.equal((await fs.readdir(download)).length,1);
+ await click('Encrypted backup');await input('Backup passphrase','fixture-backup-only');await input('Confirm backup passphrase','fixture-backup-only');
+ const encryptedBefore=reports;await click('Encrypt and save');await wait(has('Encrypted backup prepared'));
+ let backup;for(let i=0;i<100;i++){backup=(await fs.readdir(download)).find(x=>x.endsWith('.gccbackup'));if(backup)break;await pause(100);}
+ assert.ok(backup);assert.ok(reports>encryptedBefore);const encrypted=await fs.readFile(path.join(download,backup));assert.ok(!encrypted.includes(Buffer.from('Updated Contact')));
+ const {open:openBackup}=await import('../web/src/offline-envelope.js');assert.equal(new TextDecoder().decode(await openBackup(new Uint8Array(encrypted),'fixture-backup-only')),data);
+ assert.equal(cards.size,2);await click('Done');
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));
  const entry=[...cards].find(([,v])=>v.raw.includes('Updated Contact'));entry[1].tag='"external-change"';await click('Move to Trash');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,2);await click('Cancel');await click('Refresh');await wait(has('Updated Contact'));await js('document.querySelector(".entry").click()');await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
  assert.match(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED:TRUE/);assert.equal(group.raw,[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group')).raw);

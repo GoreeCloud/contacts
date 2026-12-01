@@ -29,7 +29,7 @@ object ContactPreferences{
 }
 @Composable internal fun SettingsScreen(settings:ContactSettings,onSettings:(ContactSettings)->Unit,blockCapture:Boolean,onCapture:(Boolean)->Unit,
     username:String,bookName:String,bookAvailable:Boolean,busy:Boolean,readStatus:String,autoRefresh:Boolean,onAutoRefresh:(Boolean)->Unit,onBack:()->Unit,onRefresh:()->Unit,onCreateBook:()->Unit,
-    onImport:()->Unit,onBulk:()->Unit,onExport:()->Unit,onDuplicates:()->Unit,onTrash:()->Unit,onSignOut:()->Unit){
+    onImport:()->Unit,onBulk:()->Unit,onExport:()->Unit,onBackup:()->Unit,onDuplicates:()->Unit,onTrash:()->Unit,onSignOut:()->Unit){
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onBack,enabled=!busy){GcGlyph(R.drawable.gc_arrow_left,"Back")}
@@ -59,6 +59,7 @@ object ContactPreferences{
             SettingGroup("Import and export"){
                 SettingAction("Import a contact","Choose one vCard",R.drawable.gc_upload,bookAvailable&&!busy,onImport)
                 SettingAction("Import multiple contacts","Up to 50 individual vCards",R.drawable.gc_upload,bookAvailable&&!busy,onBulk)
+                SettingAction("Encrypted backup","Save a passphrase-protected address book",R.drawable.gc_shield,bookAvailable&&!busy,onBackup)
                 SettingAction("Export address book","Save an unencrypted vCard backup",R.drawable.gc_download,bookAvailable&&!busy,onExport)
             }
             SettingGroup("GoreeShield privacy"){

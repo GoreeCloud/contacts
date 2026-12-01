@@ -1,4 +1,6 @@
 import {unfold,key,values} from './cards.js';
+import {seal} from './offline-envelope.js';
+export async function encryptedBook(cards,password){const bytes=new TextEncoder().encode(exportBook(cards));try{return await seal(bytes,password);}finally{bytes.fill(0);}}
 export function exportBook(cards){
   if(!Array.isArray(cards)||!cards.length)throw Error("No entries to export.");
   const seen=new Set();let size=0;const parts=[];

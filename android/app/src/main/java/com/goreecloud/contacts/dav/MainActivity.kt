@@ -134,6 +134,15 @@ class MainActivity:ComponentActivity(){
  var pendingExport by remember{mutableStateOf<ByteArray?>(null)}
  var exportCount by remember{mutableStateOf(0)}
  var exportConfirm by remember{mutableStateOf(false)}
+ var backupOpen by remember{mutableStateOf(false)}
+ val backupLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
+    val bytes=pendingExport;pendingExport=null
+    if(uri!=null&&bytes!=null&&!busy&&client!=null)task{
+       try{withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openOutputStream(uri,"w")).use{it.write(bytes)}};message="Encrypted backup saved. Keep your passphrase separately."}
+       finally{bytes.fill(0)}
+    }else{bytes?.fill(0)}
+ }
+ DisposableEffect(Unit){onDispose{pendingExport?.fill(0)}}
  val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/vcard")){uri->
     val bytes=pendingExport;val individual=shareExport;pendingExport=null;shareExport=false
     if(uri!=null&&bytes!=null)task{
@@ -167,12 +176,12 @@ class MainActivity:ComponentActivity(){
       pendingBatch=Triple(target,items,BulkImport.plan(items,fresh))
     }
  }
- val autoAllowed=manageCards==null&&autoRefresh&&foreground&&client!=null&&book.isNotBlank()&&directoryLoaded&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()
+ val autoAllowed=manageCards==null&&autoRefresh&&foreground&&client!=null&&book.isNotBlank()&&directoryLoaded&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&!backupOpen&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()
  LaunchedEffect(autoAllowed,client,book,directoryRead){
     if(autoAllowed&&directoryRead.phase==DirectoryRead.Phase.READY){
        val remaining=DirectoryRead.AUTO_INTERVAL_MS-(System.currentTimeMillis()-(directoryRead.lastSuccess?:System.currentTimeMillis())).coerceIn(0,DirectoryRead.AUTO_INTERVAL_MS)
        delay(remaining)
-       if(manageCards==null&&foregroundNow()&&autoRefresh&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()&&directoryRead.autoDue(System.currentTimeMillis())){
+       if(manageCards==null&&foregroundNow()&&autoRefresh&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&!backupOpen&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()&&directoryRead.autoDue(System.currentTimeMillis())){
           val current=client
           if(current!=null)task{load(current,book,automatic=true)}
        }
@@ -201,7 +210,7 @@ class MainActivity:ComponentActivity(){
     catch(_:Exception){message="No compatible app is available."}
  }
 
- fun signOut(){editConflict=false;latestConflict=null;conflictRead=false;onCaptureProtection(true);manageCards=null;autoRefresh=false;showActions=false;expanded=false;showOptions=false;jumpOpen=false;settingsOpen=false;pendingImport=null;pendingBatch=null;shareFields=null;transferMode=null;transferTarget=null;transferBook="";mode="any";sort=settings.sort;pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();directoryLoaded=false;directoryRead=DirectoryRead();entries=emptyList();book="";filter="all";query="";user="";message=""}
+ fun signOut(){editConflict=false;latestConflict=null;conflictRead=false;onCaptureProtection(true);manageCards=null;autoRefresh=false;showActions=false;expanded=false;showOptions=false;jumpOpen=false;settingsOpen=false;pendingImport=null;pendingBatch=null;shareFields=null;transferMode=null;transferTarget=null;transferBook="";mode="any";sort=settings.sort;pendingExport?.fill(0);pendingExport=null;exportConfirm=false;backupOpen=false;client=null;books=emptyList();directoryLoaded=false;directoryRead=DirectoryRead();entries=emptyList();book="";filter="all";query="";user="";message=""}
  fun chooseImport(bulk:Boolean){
     if(book.isEmpty()||busy||choosingImport||pendingImport!=null||pendingBatch!=null)return
     importBook=book;choosingImport=true
@@ -249,7 +258,7 @@ class MainActivity:ComponentActivity(){
     },username=user,bookName=books.find{it.href==book}?.name.orEmpty(),bookAvailable=book.isNotEmpty()&&!choosingImport,busy=busy,readStatus=directoryRead.label(),autoRefresh=autoRefresh,onAutoRefresh={autoRefresh=it},
     onBack={settingsOpen=false},onRefresh={task{
        val fresh=withContext(Dispatchers.IO){c.books()};books=fresh;val target=fresh.firstOrNull{it.href==book}?.href?:fresh.firstOrNull()?.href.orEmpty();load(c,target)
-    }},onCreateBook={settingsOpen=false;newBook=true},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},
+    }},onCreateBook={settingsOpen=false;newBook=true},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},onBackup={if(pendingExport==null&&!busy)backupOpen=true},
     onDuplicates={filter="all";mode="duplicates";query="";settingsOpen=false},onTrash={filter="trash";mode="any";query="";settingsOpen=false},onSignOut={signOut()})
  }else if(manageCards!=null){
    BulkManageScreen(manageCards.orEmpty(),groups,busy,onCancel={manageCards=null},onApply={selected,action,target->
@@ -434,6 +443,7 @@ class MainActivity:ComponentActivity(){
             DropdownMenuItem(text={Text("Manage contacts")},leadingIcon={GcGlyph(R.drawable.gc_users,null)},enabled=directoryLoaded&&BulkManage.available(shown).isNotEmpty(),onClick={showActions=false;manageCards=shown.filter{card->BulkManage.actions.any{BulkManage.eligible(card,it.first)}}})
             DropdownMenuItem(text={Text("Import vCard")},leadingIcon={GcGlyph(R.drawable.gc_upload,null)},enabled=book.isNotEmpty()&&pendingImport==null&&pendingBatch==null,onClick={showActions=false;importBook=book;choosingImport=true;try{importLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}})
             DropdownMenuItem(text={Text("Import multiple vCards")},leadingIcon={GcGlyph(R.drawable.gc_upload,null)},enabled=book.isNotEmpty()&&pendingImport==null&&pendingBatch==null,onClick={showActions=false;importBook=book;choosingImport=true;try{bulkLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}})
+            DropdownMenuItem(text={Text("Encrypted backup")},leadingIcon={GcGlyph(R.drawable.gc_shield,null)},enabled=book.isNotEmpty()&&pendingExport==null,onClick={showActions=false;backupOpen=true})
             DropdownMenuItem(text={Text("Export address book")},leadingIcon={GcGlyph(R.drawable.gc_download,null)},enabled=book.isNotEmpty()&&pendingExport==null,onClick={showActions=false;task{
                val fresh=withContext(Dispatchers.IO){c.list(book)}
                pendingExport=withContext(Dispatchers.Default){BookExport.encode(fresh)}
@@ -560,6 +570,26 @@ class MainActivity:ComponentActivity(){
  if(pendingImport!=null&&c!=null){
     val (target,card)=pendingImport!!
     AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)pendingImport=null},title={Text("Import contact?")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Address book: "+(books.find{it.href==target}?.name?:target));Text(card.name);Text(card.email.joinToString(", ").ifEmpty{"No email"});Text(card.phone.joinToString(", ").ifEmpty{"No phone"});Text("All supplied fields, including private notes and metadata, will be sent to Radicale. Existing UID matches are rejected; no overwrite.")}},confirmButton={Button(enabled=!busy&&target==book,onClick={task{withContext(Dispatchers.IO){c.importCard(target,card)};pendingImport=null;filter="all";mode="any";query="";load(c,target);message="Contact imported."}}){Text("Import contact")}},dismissButton={TextButton(enabled=!busy,onClick={pendingImport=null}){Text("Cancel")}})
+ }
+ if(backupOpen&&c!=null){
+    var pass by remember{mutableStateOf("")}
+    var confirmPass by remember{mutableStateOf("")}
+    val valid=pass.length in 12..256&&pass==confirmPass
+    fun closeBackup(){pass="";confirmPass="";backupOpen=false}
+    AlertDialog(properties=androidx.compose.ui.window.DialogProperties(securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn),onDismissRequest={if(!busy)closeBackup()},title={Text("Encrypted address book backup")},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+       Text("Address book: "+(books.find{it.href==book}?.name?:"Selected book"))
+       Text("Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are saved. Restoration inside Contacts is not available yet. A lost passphrase cannot be recovered.")
+       OutlinedTextField(pass,{if(it.length<=256)pass=it},label={Text("Backup passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=!busy)
+       OutlinedTextField(confirmPass,{if(it.length<=256)confirmPass=it},label={Text("Confirm backup passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=!busy)
+       Text("Use a unique passphrase of at least 12 characters, not your Radicale password.")
+    }},confirmButton={Button(enabled=valid&&!busy&&pendingExport==null&&book.isNotEmpty(),onClick={
+       val secret=pass.toCharArray();val target=book;closeBackup()
+       task{try{
+          val fresh=withContext(Dispatchers.IO){c.list(target)}
+          pendingExport=withContext(Dispatchers.Default){BookExport.encrypted(fresh,secret)}
+          try{backupLauncher.launch("GoreeCloud-Contacts.gccbackup")}catch(e:Exception){pendingExport?.fill(0);pendingExport=null;throw e}
+       }finally{secret.fill('\u0000')}}
+    }){Text("Encrypt and save")}},dismissButton={TextButton(enabled=!busy,onClick={closeBackup()}){Text("Cancel")}})
  }
  if(exportConfirm)AlertDialog(properties=captureDialogProperties,onDismissRequest={exportConfirm=false;pendingExport?.fill(0);pendingExport=null},title={Text("Export address book?")},text={Text("Export "+exportCount+" vCards including groups, Trash and private fields. The file is unencrypted; choose a private destination.")},confirmButton={Button(onClick={exportConfirm=false;exportLauncher.launch("GoreeCloud-Contacts.vcf")}){Text("Choose destination")}},dismissButton={TextButton(onClick={exportConfirm=false;pendingExport?.fill(0);pendingExport=null}){Text("Cancel")}})
  if(transferMode!=null&&old!=null&&c!=null){
