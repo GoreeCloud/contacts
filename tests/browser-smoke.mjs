@@ -107,13 +107,23 @@ try{
  let backup;for(let i=0;i<100;i++){backup=(await fs.readdir(download)).find(x=>x.endsWith('.gccbackup'));if(backup)break;await pause(100);}
  assert.ok(backup);assert.ok(reports>encryptedBefore);const encrypted=await fs.readFile(path.join(download,backup));assert.ok(!encrypted.includes(Buffer.from('Updated Contact')));
  const {open:openBackup}=await import('../web/src/offline-envelope.js');assert.equal(new TextDecoder().decode(await openBackup(new Uint8Array(encrypted),'fixture-backup-only')),data);
- assert.equal(cards.size,2);await click('Done');
+ assert.equal(cards.size,2);
+ await cdp('DOM.enable');
+ async function chooseBackup(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#encrypted-recovery-file'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[path.join(download,backup)]});await wait(has('Backup selected.'));}
+ await chooseBackup();await input('Recovery passphrase','wrong-passphrase');await click('Unlock and review');await wait(has('wrong passphrase or damaged file'));assert.equal(cards.size,2);
+ await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('Review backup recovery'));await wait(has('0 missing contacts · 1 existing UID matches'));assert.ok(await js(has('1 group records and 0 unsupported records')));
+ assert.ok(await js('[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==="Restore missing contacts").disabled'));assert.equal(cards.size,2);await click('Cancel recovery');await click('Done');
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));
  const entry=[...cards].find(([,v])=>v.raw.includes('Updated Contact'));entry[1].tag='"external-change"';await click('Move to Trash');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,2);await click('Cancel');await click('Refresh');await wait(has('Updated Contact'));await js('document.querySelector(".entry").click()');await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
  assert.match(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED:TRUE/);assert.equal(group.raw,[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group')).raw);
  await click('Trash');await wait(has('Updated Contact'));await js('document.querySelector(".entry").click()');await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry")&&!document.querySelector("[role=status]")');assert.doesNotMatch(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED/);
  await js('document.querySelector(".entry").click()');await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');await click('Trash');await wait(has('Updated Contact'));await js('document.querySelector(".entry").click()');
  autoConfirm=false;await click('Delete permanently');assert.equal(cards.size,2);autoConfirm=true;await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);await click('All contacts');
+ await click('Settings');await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 missing contacts · 0 existing UID matches'));
+ assert.equal(cards.size,1);await click('Cancel recovery');assert.equal(cards.size,1);
+ await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 missing contacts · 0 existing UID matches'));await click('Restore missing contacts');await wait(has('1 confirmed added'));assert.equal(cards.size,2);
+ assert.match([...cards.values()].find(v=>v.raw.includes('Updated Contact')).raw,/FN:Updated Contact/);await click('Done');await click('All contacts');
+ await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await click('Trash');await wait(has('Updated Contact'));await js('document.querySelector(".entry").click()');await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);await click('All contacts');
  // Select an actual UTF-8 vCard file using Chromium's file-input protocol.
  const vcf=path.join(dir,'fixture-import.vcf');
  await fs.writeFile(vcf,'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:fixture-import\r\nFN:Élodie Example\r\nN:Example;Élodie;;;\r\nEMAIL:fixture@example.invalid\r\nTEL;TYPE=HOME:+1 (205) 555-0100\r\nNOTE:private fixture\r\nEND:VCARD\r\n');
