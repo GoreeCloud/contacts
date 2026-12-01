@@ -34,3 +34,11 @@
 - Isolated Radicale 3.9.2 accepted both vCard 3.0 and 4.0 fixtures, preserved escaped address components and named relationship properties, accepted conditional edit/removal, rejected stale revision (412) and retained grouped address and label metadata.
 - Common seven-component ADR model based on RFC 2426 and RFC 6350; vCard 4 text RELATED uses TYPE and VALUE=text. More complex imported properties remain untouched; vCard 3 X-GOREECLOUD-RELATED is application-specific. No contact graph, reciprocal writes, maps, or permissions implied.
 - Production authenticated acceptance and physical Android UI testing pending. No production data changed.
+
+## Bulk import and minimal contact sharing checkpoint
+
+- Previous structured-details PR #6 post-merge web/Android CI passed at 77b5d63.
+- Twenty-two web tests, twenty-two Android tests, five gateway tests, web production build, debug APK assembly, Chromium synthetic import and sharing workflows passed.
+- Bulk import parses the entire bounded file before writing; repeated UIDs within the file and malformed/non-individual cards are rejected. Fresh destination UID checks skip existing contacts. Writes are serial create-only requests with deterministic resource paths and If-None-Match. On first failure, reports acknowledged writes, skipped UIDs, one unconfirmed request and unattempted records. No automatic retry or transactional rollback. A failed request may have reached the server. Prior isolated Radicale fixture verified duplicate UID conflict enforcement.
+- Individual export uses saved contact data and a new vCard UID; default name only, optional email/phone/organization, excludes raw metadata and sensitive unrelated fields. Browser smoke verifies actual downloaded file; Android uses native document chooser, not automatic messaging. No production data changed or private records sent.
+- Native device acceptance remains outstanding; phone disconnected.
