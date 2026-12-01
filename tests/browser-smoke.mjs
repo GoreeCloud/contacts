@@ -22,6 +22,7 @@ const multi=s=>'<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:ca
 const server=http.createServer(async(req,res)=>{
  try{
   res.setHeader('Cache-Control','no-store');
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   if(!req.url.startsWith('/dav/')){
    const p=req.url==='/'?'index.html':req.url.slice(1);
    if(!/^[a-zA-Z0-9_.\/-]+$/.test(p)||p.split('/').includes('..')){res.writeHead(404).end();return;}
@@ -134,13 +135,31 @@ try{
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await input('City / locality','Updated Town');await click('Remove relationship');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
  assert.match(detailCard(),/Updated Town/);assert.doesNotMatch(detailCard(),/X-GOREECLOUD-RELATED/);assert.match(detailCard(),/X-GOREECLOUD-FAVORITE:TRUE/);assert.match(detailCard(),/NOTE:private fixture/);
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await click('Remove address');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.doesNotMatch(detailCard(),/ADR;TYPE=HOME/);
+ // Synthetic, tiny PNG bytes used only to test actual browser image selection.
+ const photoFile=path.join(dir,'fixture-photo.png');
+ await fs.writeFile(photoFile,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=','base64'));
+ async function choosePhoto(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#contact-photo'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[photoFile]});await wait('!!document.querySelector(".photo-editor img")&&document.querySelector(".photo-editor img").naturalWidth===1');}
+ await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));
+ const beforePhoto=detailCard();await choosePhoto();assert.equal(detailCard(),beforePhoto);await click('Cancel');assert.equal(detailCard(),beforePhoto);
+ await js('document.querySelector(".entry").click()');await choosePhoto();await click('Save');
+ await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry .avatar img")&&document.querySelector(".entry .avatar img").naturalWidth===1');
+ assert.match(detailCard(),/PHOTO;ENCODING=b;TYPE=JPEG:/);
+ await click('Settings');await wait(has('Appearance and directory'));
+ await js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Theme")).querySelector("select");e.value="dark";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+ await wait('getComputedStyle(document.documentElement).getPropertyValue("--gc-brand").trim()==="#8BE7F1"');
+ await toggle('Show contact photos in directory');await toggle('Show secondary contact details');await click('Done');
+ await wait('!!document.querySelector(".entry")&&!document.querySelector(".entry .avatar img")&&!document.querySelector(".entry small")');
+ await click('Settings');await toggle('Show contact photos in directory');await toggle('Show secondary contact details');await click('Done');
+ await wait('!!document.querySelector(".entry .avatar img")&&document.querySelector(".entry .avatar img").naturalWidth===1&&!!document.querySelector(".entry small")');
+
+ assert.match(detailCard(),/NOTE:private fixture/);
  // Sharing: saved fields only, cancellation creates no file, selected export omits private properties.
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));
  await click('Prepare contact share');await click('Cancel sharing');assert.equal((await fs.readdir(download)).filter(x=>x.endsWith('.vcf')).length,1);
  await click('Prepare contact share');await toggle('Include email addresses');await click('Export selected fields');await wait(has('Selected contact fields exported.'));
  let shared;for(let i=0;i<100;i++){shared=(await fs.readdir(download)).find(x=>x==='GoreeCloud-Contact.vcf');if(shared)break;await pause(100);}
- assert.ok(shared);const minimal=await fs.readFile(path.join(download,shared),'utf8');assert.match(minimal,/FN:Élodie Example/);assert.match(minimal,/EMAIL:fixture@example.invalid/);assert.doesNotMatch(minimal,/UID:fixture-import|NOTE:|BDAY:|ADR:|TEL:|X-GOREECLOUD/);assert.equal(cards.size,3);
- await click('Cancel');
+ assert.ok(shared);const minimal=await fs.readFile(path.join(download,shared),'utf8');assert.match(minimal,/FN:Élodie Example/);assert.match(minimal,/EMAIL:fixture@example.invalid/);assert.doesNotMatch(minimal,/UID:fixture-import|NOTE:|BDAY:|ADR:|TEL:|PHOTO|X-GOREECLOUD/);assert.equal(cards.size,3);
+ await click('Remove photo');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry .avatar img")&&!document.querySelector("[role=status]")');assert.doesNotMatch(detailCard(),/PHOTO/);
  const bulk=path.join(dir,'fixture-bulk.vcf');
  const makeFixture=(id,name)=>'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:'+id+'\r\nFN:'+name+'\r\nN:'+name+';;;;\r\nEND:VCARD\r\n';
  async function chooseBulk(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#bulk-file'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[bulk]});await wait(has('Import contacts?'));}
@@ -150,8 +169,8 @@ try{
  await fs.writeFile(bulk,makeFixture('bulk-first','First')+makeFixture('bulk-failure','Failure')+makeFixture('bulk-last','Last'));
  failUid='bulk-failure';await chooseBulk();await click('Confirm bulk import');await wait(has('1 confirmed added, 0 existing UID skipped, 1 unconfirmed, 1 not attempted'));failUid=null;
  assert.equal(cards.size,5);assert.ok([...cards.values()].some(v=>v.raw.includes('UID:bulk-first')));assert.ok(![...cards.values()].some(v=>v.raw.includes('UID:bulk-last')));
- await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);
- console.log('PASS Chromium: branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, address and relationship add/edit/remove, selected-field sharing, bulk import/cancel/skip/partial failure, sign-out and empty storage.');
+ await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);assert.equal(await js('document.documentElement.dataset.gcTheme'),'auto');
+ console.log('PASS Chromium: branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, address and relationship add/edit/remove, photo picker/preview/cancel/save/avatar/remove, settings/theme/photo/detail preferences, selected-field sharing, bulk import/cancel/skip/partial failure, sign-out and empty storage.');
 }finally{
  if(socket)socket.close();if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}
  await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});

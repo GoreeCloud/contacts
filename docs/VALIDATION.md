@@ -83,3 +83,9 @@
 - Visible gear in the signed-in directory header; legacy privacy menu opens the same Settings screen. Theme/default sort/photo/list detail choices are private local preferences; account, book and contact data are not persisted. Sign-in capture policy remains authoritative.
 - Account refresh/create, duplicate review, single/bulk import and address-book export invoke existing CardDAV flows and confirmation gates; explicit sign-out confirmation. Settings options do not claim unsupported sync or backup capabilities.
 - Local unit tests and debug build passed. Physical Settings screen and preference persistence acceptance pending.
+
+## Web photo and Settings parity
+- Native Settings #13 post-merge CI 46573685862 passed at 28d234d.
+- Browser accepts only bounded JPEG/PNG selection; preflights dimensions before decode, re-encodes to a 384px/96 KiB JPEG, retains photo changes in the draft until conditional save. Blob preview URLs revoked on change/unmount, never load a remote URI. Existing vCard 4.0 photo replacement/import remains blocked. CSP narrowly adds img-src self/blob (no data or remote image hosts).
+- Web Settings includes session-only theme, sort, directory photo/detail visibility, refresh, duplicate review and export; sign-out resets preferences. No browser storage added.
+- 25 web unit tests, six gateway/asset tests, web build and real Chromium synthetic acceptance passed, including actual PNG file selection, preview/cancel with no write, saved avatar, explicit remove, photo exclusion from selective sharing, settings theme and directory toggles, sign-out and empty storage. First browser run rejected malformed synthetic PNG CRC; fixture corrected, no decoder restriction relaxed. No real contacts or production deployment. Android source unchanged in this pass.
