@@ -12,6 +12,7 @@ import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
 
 data class Book(val href:String,val name:String)
+class RevisionConflict:IllegalStateException("Contact changed elsewhere. Refresh before editing.")
 class Dav(user:String,password:String) {
     private val host="https://radicale.goreecloud.com"
     private val root="/$user/"
@@ -29,7 +30,8 @@ class Dav(user:String,password:String) {
         headers.forEach{(k,v)->b.header(k,v)}
         b.method(method,body?.toRequestBody(contentType.toMediaType()))
         http.newCall(b.build()).execute().use { r->
-            if(!r.isSuccessful)throw IllegalStateException(when(r.code){401->"Sign-in failed. Check credentials.";412->"Contact changed elsewhere. Refresh before editing.";else->"CardDAV request failed (${r.code})."})
+            if(r.code==412)throw RevisionConflict()
+            if(!r.isSuccessful)throw IllegalStateException(when(r.code){401->"Sign-in failed. Check credentials.";else->"CardDAV request failed (${r.code})."})
             val source=r.body?.source()?:return byteArrayOf()
             val buffer=okio.Buffer();val max=16L*1024*1024
             while(true){val n=source.read(buffer,8192);if(n<0)break;require(buffer.size<=max){"Response exceeds limit."}}

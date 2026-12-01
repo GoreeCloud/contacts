@@ -135,3 +135,9 @@ Opt-in, session-only and read-only; only after a successful directory read, mini
 Bounded active-contact selection, explicit preview, fresh whole-selection revision check, conditional writes, no-op skip and stop-on-first-failure counts. Selection pauses automatic refresh. No deletion or cross-book writes. Unit tests cover stale and ineligible selections, preservation and partial outcomes.
 
 Local 0.1.22 candidate verification: 53 Android unit tests, 43 web unit tests, six gateway tests, full synthetic Chromium acceptance (including canceled selection, stale revision rejection before writes, partial failure, repeated favorite and archive), web build and Android debug assembly passed. Physical handset acceptance and GitHub publication pending.
+
+### Restoration and conflict recovery (0.1.23 candidate)
+
+Action-specific bulk restoration preserves prior archive state. Edit HTTP 412 retains the draft and disables saving; fresh same-identity server version can be explicitly loaded, discarding the draft. No unconditional overwrite.
+
+Local 0.1.23 candidate verification: 54 Android, 44 web and six gateway tests passed; synthetic Chromium acceptance including bulk unarchive, Trash restoration and HTTP 412 draft retention/reload; web compilation and Android debug assembly passed. Physical device and live-service acceptance pending.

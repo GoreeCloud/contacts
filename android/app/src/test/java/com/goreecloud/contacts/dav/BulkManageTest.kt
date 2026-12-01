@@ -21,4 +21,12 @@ class BulkManageTest{
    assertTrue(BulkManage.plan(listOf(b),all,"archive").single().next.archived)
    assertFalse(BulkManage.plan(listOf(a),all,"unfavorite").single().next.favorite)
  }
+ @Test fun restorePreservesArchiveStateAndRejectsWrongScope(){
+   val a=c("a").copy(archived=true);val t=a.copy(trashed=true)
+   assertEquals(a,BulkManage.plan(listOf(t),listOf(t),"restore").single().next)
+   assertEquals(a.copy(archived=false),BulkManage.plan(listOf(a),listOf(a),"unarchive").single().next)
+   assertThrows(IllegalArgumentException::class.java){BulkManage.plan(listOf(t),listOf(t),"unarchive")}
+   assertThrows(IllegalArgumentException::class.java){BulkManage.plan(listOf(a),listOf(a),"favorite")}
+   assertThrows(IllegalArgumentException::class.java){BulkManage.plan(listOf(t),listOf(t.copy(etag="new")),"restore")}
+ }
 }

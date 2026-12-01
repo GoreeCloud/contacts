@@ -113,6 +113,9 @@ class MainActivity:ComponentActivity(){
  var old by remember{mutableStateOf<Card?>(null)};var draft by remember{mutableStateOf<Card?>(null)}
  var bookName by remember{mutableStateOf("")};var newBook by remember{mutableStateOf(false)}
  var discardEdit by remember{mutableStateOf(false)}
+ var editConflict by remember{mutableStateOf(false)}
+ var latestConflict by remember{mutableStateOf<Card?>(null)}
+ var conflictRead by remember{mutableStateOf(false)}
  var transferMode by remember{mutableStateOf<String?>(null)}
  var transferTarget by remember{mutableStateOf<Card?>(null)}
  var transferBook by remember{mutableStateOf("")}
@@ -183,7 +186,7 @@ class MainActivity:ComponentActivity(){
  LaunchedEffect(book,filter,query,mode,sort){jumpOpen=false;directoryScroll.requestScrollToItem(0)}
  fun cancelEdit(){
     val current=draft?:return
-    if(current!=(old?:Card(group=current.group)))discardEdit=true else draft=null
+    if(current!=(old?:Card(group=current.group)))discardEdit=true else {draft=null;editConflict=false;latestConflict=null;conflictRead=false}
  }
  BackHandler(enabled=manageCards!=null||settingsOpen||draft!=null||old!=null){if(!busy){if(manageCards!=null)manageCards=null else if(settingsOpen)settingsOpen=false else if(draft!=null)cancelEdit() else old=null}}
  fun launchContactAction(action:String,value:String){
@@ -198,7 +201,7 @@ class MainActivity:ComponentActivity(){
     catch(_:Exception){message="No compatible app is available."}
  }
 
- fun signOut(){onCaptureProtection(true);manageCards=null;autoRefresh=false;showActions=false;expanded=false;showOptions=false;jumpOpen=false;settingsOpen=false;pendingImport=null;pendingBatch=null;shareFields=null;transferMode=null;transferTarget=null;transferBook="";mode="any";sort=settings.sort;pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();directoryLoaded=false;directoryRead=DirectoryRead();entries=emptyList();book="";filter="all";query="";user="";message=""}
+ fun signOut(){editConflict=false;latestConflict=null;conflictRead=false;onCaptureProtection(true);manageCards=null;autoRefresh=false;showActions=false;expanded=false;showOptions=false;jumpOpen=false;settingsOpen=false;pendingImport=null;pendingBatch=null;shareFields=null;transferMode=null;transferTarget=null;transferBook="";mode="any";sort=settings.sort;pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();directoryLoaded=false;directoryRead=DirectoryRead();entries=emptyList();book="";filter="all";query="";user="";message=""}
  fun chooseImport(bulk:Boolean){
     if(book.isEmpty()||busy||choosingImport||pendingImport!=null||pendingBatch!=null)return
     importBook=book;choosingImport=true
@@ -264,7 +267,24 @@ class MainActivity:ComponentActivity(){
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
       IconButton(enabled=!busy,onClick={cancelEdit()}){GcGlyph(R.drawable.gc_arrow_left,"Back")}
       Text(if(old==null)if(data.group)"New group" else "New contact" else if(data.group)"Edit group" else "Edit contact",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-      Button(enabled=!busy&&data.name.isNotBlank(),onClick={val prior=old;task{withContext(Dispatchers.IO){c.save(book,data,prior)};if(!data.group&&data.archived!=(prior?.archived?:false)){filter=if(data.archived)"archive" else "all";mode="any";query=""};draft=null;old=null;load(c,book);old=entries.firstOrNull{it.href==prior?.href}}}){Text("Save")}
+      Button(enabled=!busy&&!editConflict&&data.name.isNotBlank(),onClick={val prior=old;task{try{withContext(Dispatchers.IO){c.save(book,data,prior)}}catch(e:RevisionConflict){if(prior==null)throw e;editConflict=true;latestConflict=null;conflictRead=false;return@task};if(!data.group&&data.archived!=(prior?.archived?:false)){filter=if(data.archived)"archive" else "all";mode="any";query=""};draft=null;old=null;load(c,book);old=entries.firstOrNull{it.href==prior?.href}}}){Text("Save")}
+   }
+   if(editConflict)ElevatedCard(Modifier.fillMaxWidth()){
+      Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+         Text("Contact changed elsewhere",style=MaterialTheme.typography.titleMedium)
+         Text("Your draft is still here. Saving is blocked until you explicitly load the current server version.")
+         if(conflictRead)Text(latestConflict?.let{"Server name: "+it.name}?: "The original contact is missing or no longer editable.")
+         TextButton(enabled=!busy,onClick={task{
+            val prior=old?:return@task
+            val fresh=withContext(Dispatchers.IO){c.list(book)}
+            latestConflict=fresh.singleOrNull{it.href==prior.href&&it.uid==prior.uid&&it.group==prior.group&&!it.trashed&&it.etag.isNotBlank()}
+            conflictRead=true
+         }}){Text("Check server version")}
+         if(latestConflict!=null)TextButton(enabled=!busy,onClick={
+            val latest=latestConflict?:return@TextButton
+            old=latest;draft=latest;latestConflict=null;conflictRead=false;editConflict=false;message="Server version loaded. Review and edit again."
+         }){Text("Discard draft and load server version")}
+      }
    }
    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
    Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -410,7 +430,7 @@ class MainActivity:ComponentActivity(){
             DropdownMenuItem(text={Text("New address book")},leadingIcon={GcGlyph(R.drawable.gc_plus,null)},onClick={showActions=false;newBook=true})
             DropdownMenuItem(text={Text("New group")},leadingIcon={GcGlyph(R.drawable.gc_users,null)},enabled=book.isNotEmpty(),onClick={showActions=false;old=null;draft=Card(group=true)})
             DropdownMenuItem(text={Text("Refresh")},leadingIcon={GcGlyph(R.drawable.gc_sync,null)},enabled=book.isNotEmpty(),onClick={showActions=false;task{load(c,book)}})
-            DropdownMenuItem(text={Text("Manage contacts")},leadingIcon={GcGlyph(R.drawable.gc_users,null)},enabled=directoryLoaded&&shown.any(ContactTransfer::eligible),onClick={showActions=false;manageCards=shown.filter(ContactTransfer::eligible)})
+            DropdownMenuItem(text={Text("Manage contacts")},leadingIcon={GcGlyph(R.drawable.gc_users,null)},enabled=directoryLoaded&&BulkManage.available(shown).isNotEmpty(),onClick={showActions=false;manageCards=shown.filter{card->BulkManage.actions.any{BulkManage.eligible(card,it.first)}}})
             DropdownMenuItem(text={Text("Import vCard")},leadingIcon={GcGlyph(R.drawable.gc_upload,null)},enabled=book.isNotEmpty()&&pendingImport==null&&pendingBatch==null,onClick={showActions=false;importBook=book;choosingImport=true;try{importLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}})
             DropdownMenuItem(text={Text("Import multiple vCards")},leadingIcon={GcGlyph(R.drawable.gc_upload,null)},enabled=book.isNotEmpty()&&pendingImport==null&&pendingBatch==null,onClick={showActions=false;importBook=book;choosingImport=true;try{bulkLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}})
             DropdownMenuItem(text={Text("Export address book")},leadingIcon={GcGlyph(R.drawable.gc_download,null)},enabled=book.isNotEmpty()&&pendingExport==null,onClick={showActions=false;task{
@@ -507,7 +527,7 @@ class MainActivity:ComponentActivity(){
    if(newBook)AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)newBook=false},title={Text("Create address book")},text={OutlinedTextField(bookName,{bookName=it},label={Text("Name")})},confirmButton={Button(enabled=!busy&&bookName.isNotBlank(),onClick={task{val b=withContext(Dispatchers.IO){c.createBook(bookName)};books=withContext(Dispatchers.IO){c.books()};newBook=false;bookName="";filter="all";load(c,b)}}){Text("Create")}},dismissButton={TextButton(onClick={newBook=false},enabled=!busy){Text("Cancel")}})
  }
  if(discardEdit&&draft!=null){
-    AlertDialog(properties=captureDialogProperties,onDismissRequest={discardEdit=false},title={Text("Discard changes?")},text={Text("Unsaved changes will be lost.")},confirmButton={TextButton(onClick={discardEdit=false;draft=null}){Text("Discard")}},dismissButton={TextButton(onClick={discardEdit=false}){Text("Keep editing")}})
+    AlertDialog(properties=captureDialogProperties,onDismissRequest={discardEdit=false},title={Text("Discard changes?")},text={Text("Unsaved changes will be lost.")},confirmButton={TextButton(onClick={discardEdit=false;draft=null;editConflict=false;latestConflict=null;conflictRead=false}){Text("Discard")}},dismissButton={TextButton(onClick={discardEdit=false}){Text("Keep editing")}})
  }
 
  if(pendingBatch!=null&&c!=null){
