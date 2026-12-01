@@ -10,9 +10,11 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 - Explicit full-address-book vCard export on web and Android, using a fresh server snapshot; includes group records and private fields only after confirmation, with an unencrypted-file warning. Android uses the system document chooser.
 - Directory tools: accent-insensitive search of names/organization/email, digit-normalized phone search (7–15 digits), name A–Z/Z–A and organization sorting, phone/email filters, and read-only possible-duplicate review. Private notes are excluded from search; no automatic merges.
 - Single-contact UTF-8 vCard 3/4 import with preview, explicit destination and confirmation. Raw properties are retained with CRLF normalization; file limit 512 KiB; existing UID checked from a fresh address book, deterministic resource name and conditional create prevent replacement. Group, multi-card, legacy encoded and malformed imports are rejected. Android uses the native document chooser.
+- Contact profiles: nickname, job title, websites, full-date birthday and anniversary. vCard 4 date values use basic ISO format; vCard 3 anniversaries use a GoreeCloud extension when no existing anniversary property is present. Unchanged fields retain their original properties.
+- Favorites and reversible Archive view: per-contact GoreeCloud vCard flags remain on the original Radicale resource, with UID and memberships unchanged. Active/group views hide archived contacts, but other CardDAV clients may display them. Archive is not Trash or a backup.
 - Multiple phone/email fields, organization, notes, search and group filtering; refresh explicitly reads the server. ETag conditional changes reject stale writes/deletes.
 - No external cloud, analytics, credentials in source, third-party API calls, device contacts access or automatic device contact uploads.
-- GC UI source adoption: pinned upstream commit cc3e1042dcb13a1c821661ba232c734f230237b6, web tokens/components and native Material 3 Expressive adapter; MIT licenses retained. Visual/device acceptance pending.
+- GC UI source adoption: pinned upstream commit cc3e1042dcb13a1c821661ba232c734f230237b6, web tokens/components and native Material 3 Expressive adapter; MIT licenses retained. Existing Lagoon palette selected on both clients; visual/device acceptance pending.
 
 ## Layout
 

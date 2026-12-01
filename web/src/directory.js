@@ -8,7 +8,7 @@ export function phoneKey(s) {
 export function duplicatePaths(cards) {
   const owners=new Map(), duplicates=new Set();
   for(const c of cards) {
-    if(c.group||!c.href)continue;
+    if(c.group||c.archived||!c.href)continue;
     const keys=new Set([...c.email.map(v=>{const e=v.trim().replace(/^mailto:/i,"").toLowerCase();return /^[^\s@]+@[^\s@]+$/.test(e)?"e:"+e:"";}),...c.phone.map(v=>{const p=phoneKey(v);return p?"p:"+p:"";})].filter(Boolean));
     for(const k of keys){const first=owners.get(k);if(first&&first!==c.href){duplicates.add(first);duplicates.add(c.href);}else if(!first)owners.set(k,c.href);}
   }
@@ -20,9 +20,10 @@ export function directory(cards,{query="",scope="all",sort="name",mode="any"}={}
   const dup=mode==="duplicates"?duplicatePaths(cards):new Set();
   const q=normalized(query), digits=phoneKey(query);
   const results=cards.filter(c=>{
-    if(scope==="groups"? !c.group : c.group||scope!=="all"&&!members.has(c.uid))return false;
+    if(scope==="groups"){if(!c.group)return false;}
+    else if(c.group|| (scope==="archive"?!c.archived:c.archived)|| (scope==="favorites"&&!c.favorite)|| (scope.startsWith("g:")&&!members.has(c.uid)))return false;
     if(scope!=="groups"&&((mode==="phone"&&!c.phone.some(v=>v.trim()))||(mode==="email"&&!c.email.some(v=>v.trim()))||(mode==="duplicates"&&!dup.has(c.href))))return false;
-    return !q||[c.name,c.org,...c.email,...c.phone].some(v=>normalized(v).includes(q))||!!digits&&c.phone.some(v=>phoneKey(v).includes(digits));
+    return !q||[c.name,c.org,c.nickname,c.title,...c.email,...c.phone].some(v=>normalized(v).includes(q))||!!digits&&c.phone.some(v=>phoneKey(v).includes(digits));
   });
   return results.sort((a,b)=>{
     const name=normalized(a.name).localeCompare(normalized(b.name))||a.href.localeCompare(b.href);

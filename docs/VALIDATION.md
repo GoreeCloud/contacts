@@ -19,3 +19,10 @@
 - Local feature checks: ten web unit tests, ten Android unit tests, React build, debug assembly, five gateway tests (unchanged), and real Chromium synthetic acceptance. Added import cancellation, explicit import, raw note preservation, duplicate UID refusal, accent/phone search, exclusion of private notes and possible-duplicate filtering.
 - Import does not overwrite a contact, uses a fresh UID preflight plus deterministic SHA-256 resource name and If-None-Match. Server-side UID conflict behavior remains to be qualified against the isolated test instance. No bulk restore claim, no automatic merge or device contact access. Input is a single plain UTF-8 individual vCard with UID and FN; encoded legacy fields, groups, multi-card files and oversized files fail closed.
 - Android native picker and authenticated production acceptance remain outstanding; physical OnePlus unavailable at this checkpoint. No production data changed.
+
+## Profile and archive checkpoint
+
+- Previous PR #4 post-merge web/Android CI succeeded at 45ac94f.
+- Thirteen web and thirteen Android unit tests, five Python gateway tests, React build, Android debug assembly and Chromium synthetic profile/favorite/archive/restore workflow passed locally. Browser acceptance verifies persistence through synthetic CardDAV writes and reloads; archived contacts remain in the same collection.
+- New fields are validated on edit. Existing unusual dates and unmodified structured properties are preserved. Favorite/archive are GoreeCloud-specific extensions, not standard CardDAV visibility controls. Archive preserves membership and is reversible; no automatic deletion, reminders or native address-book sync.
+- Lagoon is selected from pinned GC UI on both clients. Physical phone remains disconnected. Production authenticated and native UI acceptance pending.

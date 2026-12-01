@@ -19,12 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
+import com.goreecloud.ui.material3.GoreeAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);setContent{GoreeCloudExpressiveTheme{Contacts()}}}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);setContent{GoreeCloudExpressiveTheme(accent=GoreeAccent.Lagoon){Contacts()}}}
 }
 @Composable private fun Contacts(){
  var client by remember{mutableStateOf<Dav?>(null)}
@@ -83,15 +84,23 @@ class MainActivity:ComponentActivity(){
    OutlinedTextField(data.name,{draft=data.copy(name=it)},label={Text("Name")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
    if(data.group){
       Text("Group members")
-      contacts.filter{it.uid.isNotEmpty()}.forEach{member->Row{Checkbox(checked=member.uid in data.members,onCheckedChange={yes->draft=data.copy(members=if(yes)data.members+member.uid else data.members-member.uid)},enabled=!busy);Text(member.name,Modifier.padding(top=12.dp))}}
+      contacts.filter{it.uid.isNotEmpty()}.forEach{member->Row{Checkbox(checked=member.uid in data.members,onCheckedChange={yes->draft=data.copy(members=if(yes)data.members+member.uid else data.members-member.uid)},enabled=!busy);Text(member.name+(if(member.archived)" (archived)" else ""),Modifier.padding(top=12.dp))}}
    }else{
       OutlinedTextField(data.email.joinToString("\n"),{draft=data.copy(email=it.split("\n"))},label={Text("Email addresses (one per line)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
       OutlinedTextField(data.phone.joinToString("\n"),{draft=data.copy(phone=it.split("\n"))},label={Text("Phone numbers (one per line)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
       OutlinedTextField(data.org,{draft=data.copy(org=it)},label={Text("Organization")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      OutlinedTextField(data.nickname,{draft=data.copy(nickname=it)},label={Text("Nickname")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      OutlinedTextField(data.title,{draft=data.copy(title=it)},label={Text("Job title")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      OutlinedTextField(data.websites.joinToString("\n"),{draft=data.copy(websites=it.split("\n"))},label={Text("Websites (one per line)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      OutlinedTextField(data.birthday,{draft=data.copy(birthday=it)},label={Text("Birthday (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      OutlinedTextField(data.anniversary,{draft=data.copy(anniversary=it)},label={Text("Anniversary (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      Row{Checkbox(checked=data.favorite,onCheckedChange={draft=data.copy(favorite=it)},enabled=!busy);Text("Favorite contact",Modifier.padding(top=12.dp))}
+      Row{Checkbox(checked=data.archived,onCheckedChange={draft=data.copy(archived=it)},enabled=!busy);Text("Archive contact",Modifier.padding(top=12.dp))}
+      Text("Archived contacts stay in Radicale and can be restored from Archived contacts. Other CardDAV clients may still display them.",style=MaterialTheme.typography.bodySmall)
       OutlinedTextField(data.note,{draft=data.copy(note=it)},label={Text("Notes")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
    }
    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-      Button(enabled=!busy&&data.name.isNotBlank(),onClick={val prior=old;task{withContext(Dispatchers.IO){c.save(book,data,prior)};draft=null;old=null;load(c,book)}}){Text("Save")}
+      Button(enabled=!busy&&data.name.isNotBlank(),onClick={val prior=old;task{withContext(Dispatchers.IO){c.save(book,data,prior)};if(!data.group&&data.archived!=(prior?.archived?:false)){filter=if(data.archived)"archive" else "all";mode="any";query=""};draft=null;old=null;load(c,book)}}){Text("Save")}
       OutlinedButton(enabled=!busy,onClick={draft=null;old=null}){Text("Cancel")}
    }
    if(old!=null)OutlinedButton(enabled=!busy,onClick={confirmDelete=true}){Text("Delete permanently")}
@@ -106,12 +115,12 @@ class MainActivity:ComponentActivity(){
       var expanded by remember{mutableStateOf(false)}
       Box{OutlinedButton(enabled=!busy,onClick={expanded=true}){Text(books.find{it.href==book}?.name?:"Choose address book")};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){books.forEach{b->DropdownMenuItem(text={Text(b.name)},onClick={expanded=false;filter="all";task{load(c,b.href)}})}}}
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-         Button(enabled=!busy,onClick={old=null;draft=Card()}){Text("New contact")}
+         Button(enabled=!busy,onClick={filter="all";mode="any";old=null;draft=Card()}){Text("New contact")}
          OutlinedButton(enabled=!busy,onClick={old=null;draft=Card(group=true)}){Text("New group")}
       }
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
          var showFilters by remember{mutableStateOf(false)}
-         Box{OutlinedButton(enabled=!busy,onClick={showFilters=true}){Text(if(filter=="all")"All contacts" else if(filter=="groups")"Groups" else groups.find{"g:"+it.href==filter}?.name?:"Group")};DropdownMenu(expanded=showFilters,onDismissRequest={showFilters=false}){(listOf("all" to "All contacts","groups" to "Groups")+groups.map{("g:"+it.href) to it.name}).forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={filter=id;showFilters=false})}}}
+         Box{OutlinedButton(enabled=!busy,onClick={showFilters=true}){Text(if(filter=="all")"All contacts" else if(filter=="groups")"Groups" else if(filter=="favorites")"Favorites" else if(filter=="archive")"Archived contacts" else groups.find{"g:"+it.href==filter}?.name?:"Group")};DropdownMenu(expanded=showFilters,onDismissRequest={showFilters=false}){(listOf("all" to "All contacts","favorites" to "Favorites","archive" to "Archived contacts","groups" to "Groups")+groups.map{("g:"+it.href) to it.name}).forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={filter=id;mode="any";showFilters=false})}}}
          OutlinedButton(enabled=!busy,onClick={task{load(c,book)}}){Text("Refresh")}
       }
       OutlinedButton(enabled=!busy&&book.isNotEmpty()&&pendingExport==null,onClick={task{
@@ -131,7 +140,7 @@ class MainActivity:ComponentActivity(){
       if(mode=="duplicates"&&filter!="groups")Text("Possible matches only; no automatic merge.",style=MaterialTheme.typography.bodySmall)
       OutlinedTextField(query,{query=it},label={Text("Search directory")},singleLine=true,modifier=Modifier.fillMaxWidth())
       Text("${shown.size} entries")
-      LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){items(shown,key={it.href}){item->OutlinedButton(enabled=!busy,onClick={old=item;draft=item},modifier=Modifier.fillMaxWidth()){Column(Modifier.weight(1f)){Text(item.name);Text(if(item.group)"${item.members.size} members" else item.email.firstOrNull()?:item.phone.firstOrNull()?:item.org)}}}}
+      LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){items(shown,key={it.href}){item->OutlinedButton(enabled=!busy,onClick={old=item;draft=item},modifier=Modifier.fillMaxWidth()){Column(Modifier.weight(1f)){Text(item.name+(if(item.favorite&&!item.group)" ★" else ""));Text(if(item.group)"${item.members.size} members" else item.email.firstOrNull()?:item.phone.firstOrNull()?:item.org)}}}}
    }
    if(newBook)AlertDialog(onDismissRequest={if(!busy)newBook=false},title={Text("Create address book")},text={OutlinedTextField(bookName,{bookName=it},label={Text("Name")})},confirmButton={Button(enabled=!busy&&bookName.isNotBlank(),onClick={task{val b=withContext(Dispatchers.IO){c.createBook(bookName)};books=withContext(Dispatchers.IO){c.books()};newBook=false;bookName="";filter="all";load(c,b)}}){Text("Create")}},dismissButton={TextButton(onClick={newBook=false},enabled=!busy){Text("Cancel")}})
  }
