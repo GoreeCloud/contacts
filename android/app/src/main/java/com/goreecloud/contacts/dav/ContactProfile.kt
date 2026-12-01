@@ -28,16 +28,17 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable internal fun DirectoryAvatar(card:Card,modifier:Modifier=Modifier.size(44.dp),large:Boolean=false){
+    val showPhotos=ContactPreferences.current.showPhotos
     Surface(modifier,shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer){
         Box(contentAlignment=Alignment.Center){
-            val photo by produceState<android.graphics.Bitmap?>(null,card.raw,card.photoEdit,card.group){
+            val photo by produceState<android.graphics.Bitmap?>(null,card.raw,card.photoEdit,card.group,showPhotos){
                 value=null
-                if(!card.group)value=withContext(Dispatchers.Default){
+                if(!card.group&&showPhotos)value=withContext(Dispatchers.Default){
                     val embedded=if(card.photoEdit==null)PhotoProperty.fromRaw(card.raw) else PhotoProperty.Embedded("image/jpeg",card.photoEdit)
                     embedded?.let(ContactPhoto::decode)
                 }
             }
-            if(photo!=null)Image(photo!!.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize().clip(CircleShape),contentScale=ContentScale.Crop)
+            if(showPhotos&&photo!=null)Image(photo!!.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize().clip(CircleShape),contentScale=ContentScale.Crop)
             else if(card.group)GcGlyph(R.drawable.gc_users,null,Modifier.size(if(large)44.dp else 24.dp))
             else Text(ContactPresentation.initials(card.name),style=if(large)MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleMedium)
         }
@@ -50,7 +51,7 @@ import androidx.compose.ui.unit.dp
             DirectoryAvatar(card)
             Column(Modifier.weight(1f)){
                 Text(card.name.ifBlank{"Unnamed contact"},style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(ContactPresentation.primaryLine(card),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                if(ContactPreferences.current.showSecondary)Text(ContactPresentation.primaryLine(card),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             if(card.favorite&&!card.group)Text("★",modifier=Modifier.semantics{contentDescription="Favorite"},color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge)
             GcGlyph(R.drawable.gc_chevron_right,null,Modifier.size(18.dp))
