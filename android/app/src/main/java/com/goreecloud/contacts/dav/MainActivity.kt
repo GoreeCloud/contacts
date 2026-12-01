@@ -97,6 +97,28 @@ class MainActivity:ComponentActivity(){
       Row{Checkbox(checked=data.favorite,onCheckedChange={draft=data.copy(favorite=it)},enabled=!busy);Text("Favorite contact",Modifier.padding(top=12.dp))}
       Row{Checkbox(checked=data.archived,onCheckedChange={draft=data.copy(archived=it)},enabled=!busy);Text("Archive contact",Modifier.padding(top=12.dp))}
       Text("Archived contacts stay in Radicale and can be restored from Archived contacts. Other CardDAV clients may still display them.",style=MaterialTheme.typography.bodySmall)
+      Text("Postal addresses",style=MaterialTheme.typography.titleMedium)
+      if(data.unsupportedAddresses>0)Text("${data.unsupportedAddresses} advanced imported addresses preserved but not editable here.")
+      data.addresses.forEachIndexed{i,a->
+         HorizontalDivider()
+         Text("Address ${i+1}")
+         DetailTypePicker("Address type",a.type,Details.addressTypes,!busy){t->draft=data.copy(addresses=data.addresses.mapIndexed{j,v->if(j==i)v.copy(type=t) else v})}
+         Details.addressLabels.forEachIndexed{j,label->
+            OutlinedTextField(a.parts[j],{value->draft=data.copy(addresses=data.addresses.mapIndexed{k,v->if(k==i)v.copy(parts=v.parts.mapIndexed{n,part->if(n==j)value else part}) else v})},label={Text(label)},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+         }
+         OutlinedButton(enabled=!busy,onClick={draft=data.copy(addresses=data.addresses.filterIndexed{j,_->j!=i})}){Text("Remove address")}
+      }
+      OutlinedButton(enabled=!busy&&data.addresses.size<40,onClick={draft=data.copy(addresses=data.addresses+PostalAddress())}){Text("Add address")}
+      Text("Relationships",style=MaterialTheme.typography.titleMedium)
+      Text("Names only; no automatic reciprocal links or access permissions.",style=MaterialTheme.typography.bodySmall)
+      if(data.unsupportedRelationships>0)Text("${data.unsupportedRelationships} advanced imported relationships preserved.")
+      data.relationships.forEachIndexed{i,r->
+         HorizontalDivider()
+         DetailTypePicker("Relationship type",r.type,Details.relationTypes,!busy){t->draft=data.copy(relationships=data.relationships.mapIndexed{j,v->if(j==i)v.copy(type=t) else v})}
+         OutlinedTextField(r.name,{name->draft=data.copy(relationships=data.relationships.mapIndexed{j,v->if(j==i)v.copy(name=name) else v})},label={Text("Related person")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+         OutlinedButton(enabled=!busy,onClick={draft=data.copy(relationships=data.relationships.filterIndexed{j,_->j!=i})}){Text("Remove relationship")}
+      }
+      OutlinedButton(enabled=!busy&&data.relationships.size<40,onClick={draft=data.copy(relationships=data.relationships+Relationship())}){Text("Add relationship")}
       OutlinedTextField(data.note,{draft=data.copy(note=it)},label={Text("Notes")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
    }
    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -151,5 +173,14 @@ class MainActivity:ComponentActivity(){
  if(exportConfirm)AlertDialog(onDismissRequest={exportConfirm=false;pendingExport?.fill(0);pendingExport=null},title={Text("Export address book?")},text={Text("Export "+exportCount+" vCards including groups and private fields. The file is unencrypted; choose a private destination.")},confirmButton={Button(onClick={exportConfirm=false;exportLauncher.launch("GoreeCloud-Contacts.vcf")}){Text("Choose destination")}},dismissButton={TextButton(onClick={exportConfirm=false;pendingExport?.fill(0);pendingExport=null}){Text("Cancel")}})
  if(confirmDelete&&old!=null&&c!=null)AlertDialog(onDismissRequest={confirmDelete=false},title={Text("Permanently delete?")},text={Text(if(old!!.group)"Delete this group, not its contacts." else "Remove this contact from Radicale. This cannot be undone here.")},confirmButton={Button(onClick={val prior=old!!;confirmDelete=false;task{withContext(Dispatchers.IO){c.remove(book,prior)};old=null;draft=null;load(c,book)}}){Text("Delete")}},dismissButton={TextButton(onClick={confirmDelete=false}){Text("Cancel")}})
  }
+ }
+}
+
+@Composable private fun DetailTypePicker(label:String,value:String,options:List<String>,enabled:Boolean,onSelect:(String)->Unit){
+ var expanded by remember{mutableStateOf(false)}
+ Text(label,style=MaterialTheme.typography.labelMedium)
+ Box{
+    OutlinedButton(enabled=enabled,onClick={expanded=true}){Text(value.ifEmpty{"Other"})}
+    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){options.forEach{option->DropdownMenuItem(text={Text(option.ifEmpty{"Other"})},onClick={expanded=false;onSelect(option)})}}
  }
 }
