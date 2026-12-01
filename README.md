@@ -21,6 +21,7 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 - First-party Contacts identity: pinned central Brand Assets commit 76ad94bd496440f67bfee89282d04e64db8821da; exact SVG for header and favicon and source-derived Android vector/adaptive launcher icon. Refreshed responsive directory and editor, native action menu and avatar list, persistent editor action row. Founder visual approval and physical launcher acceptance pending.
 
 - Native contact experience: alphabetically sectioned directory with search, floating add action, shared GC UI four-destination navigation, dedicated read-only contact/group profiles, explicit edit, per-number dial/message and per-address email compose via a device chooser, one-field-per-value editor, unsaved-change confirmation, favorite/archive/share actions. No automatic call or transmission.
+- Android screenshot-driven polish: theme-aware system bars, compact address-book selector with full source names in its menu, icon-led actions, distinct loading/error/empty states, direct empty-state create/import, labeled floating action, compact editor with expandable optional sections and top Save.
 - Android screenshot privacy: Actions > Privacy settings > Allow screenshots (on by default after successful sign-in); switching off blocks screenshots and screen recording in app windows. Sign-in always protected. Only the local boolean preference is retained. Android/device policies can independently restrict capture.
 
 ## Layout
