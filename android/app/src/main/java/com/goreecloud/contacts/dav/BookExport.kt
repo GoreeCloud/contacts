@@ -1,6 +1,10 @@
 package com.goreecloud.contacts.dav
 
 object BookExport {
+    fun encrypted(cards:List<Card>,password:CharArray):ByteArray {
+        val data=encode(cards)
+        return try{OfflineEnvelope.seal(data,password)}finally{data.fill(0)}
+    }
     fun encode(cards:List<Card>):ByteArray {
         require(cards.isNotEmpty()){"No entries to export."}
         val seen=mutableSetOf<String>()
