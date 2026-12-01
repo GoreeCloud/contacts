@@ -253,8 +253,8 @@ class MainActivity:ComponentActivity(){
       Text("Group members")
       contacts.filter{it.uid.isNotEmpty()}.forEach{member->Row{Checkbox(checked=member.uid in data.members,onCheckedChange={yes->draft=data.copy(members=if(yes)data.members+member.uid else data.members-member.uid)},enabled=!busy);Text(member.name+(if(member.archived)" (archived)" else ""),Modifier.padding(top=12.dp))}}
    }else{
-      ContactValueEditor("Phone","phone number",data.phone,KeyboardType.Phone,!busy){draft=data.copy(phone=it)}
-      ContactValueEditor("Email","email address",data.email,KeyboardType.Email,!busy){draft=data.copy(email=it)}
+      LabeledValueEditor("TEL","Phone","phone number",LabeledValues.rows(data,"TEL"),KeyboardType.Phone,!busy){draft=data.copy(phoneEdits=it)}
+      LabeledValueEditor("EMAIL","Email","email address",LabeledValues.rows(data,"EMAIL"),KeyboardType.Email,!busy){draft=data.copy(emailEdits=it)}
       EditorSection("Profile and organization",if(ContactPresentation.hasProfile(data))"Details added" else "Company, nickname, dates, websites",ContactPresentation.hasProfile(old?:Card())){
          CompactContactField(data.org,{draft=data.copy(org=it)},"Organization",enabled=!busy)
          CompactContactField(data.nickname,{draft=data.copy(nickname=it)},"Nickname",enabled=!busy)
@@ -508,4 +508,25 @@ class MainActivity:ComponentActivity(){
             if(expanded)Column(Modifier.fillMaxWidth().padding(horizontal=12.dp).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
         }
     }
+}
+
+@Composable private fun LabeledValueEditor(key:String,label:String,addLabel:String,rows:List<LabeledValue>,keyboard:KeyboardType,enabled:Boolean,onChange:(List<LabeledValue>)->Unit){
+    val current=rows.ifEmpty{listOf(LabeledValue())}
+    current.forEachIndexed{i,row->
+        fun update(next:LabeledValue){onChange(current.mapIndexed{j,v->if(i==j)next else v})}
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            CompactContactField(row.value,{update(row.copy(value=it))},if(current.size==1)label else "$label ${i+1}",Modifier.weight(1f),enabled&&row.editable,keyboard)
+            if(rows.isNotEmpty()&&row.editable)IconButton(enabled=enabled,onClick={onChange(current.filterIndexed{j,_->j!=i})}){GcGlyph(R.drawable.gc_close,"Remove $label ${i+1}")}
+        }
+        if(row.editable){
+            var open by remember(i,row.source){mutableStateOf(false)}
+            Box{
+                TextButton(enabled=enabled,onClick={open=true}){Text("$label type: "+LabeledValues.label(row.type));GcGlyph(R.drawable.gc_chevron_down,null,Modifier.size(18.dp))}
+                DropdownMenu(expanded=open,onDismissRequest={open=false}){
+                    LabeledValues.options(key).forEach{type->DropdownMenuItem(text={Text(LabeledValues.label(type))},onClick={open=false;update(row.copy(type=type))})}
+                }
+            }
+        }else Text("Advanced imported $label — preserved, read-only",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    TextButton(enabled=enabled&&current.count{it.source==null}<40,onClick={onChange(current+LabeledValue())}){GcGlyph(R.drawable.gc_plus,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Add $addLabel")}
 }
