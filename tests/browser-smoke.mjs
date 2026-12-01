@@ -1,0 +1,85 @@
+// Real Chromium UI acceptance against an in-memory synthetic CardDAV fixture.
+// No production connection, real credentials, external packages or contact data.
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('../web/dist/',import.meta.url));
+const dir=await fs.mkdtemp(path.join(os.tmpdir(),'gc-contacts-browser-'));
+const download=path.join(dir,'downloads');await fs.mkdir(download);
+const browser=process.env.CHROMIUM_BIN;
+if(!browser)throw Error('Set CHROMIUM_BIN to an installed Chromium executable.');
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const xml=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const cards=new Map();
+const book='/fixture/book/';
+let revision=0, reports=0;
+const response=(href,props)=>'<d:response><d:href>'+href+'</d:href><d:propstat><d:prop>'+props+'</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
+const multi=s=>'<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'+s+'</d:multistatus>';
+const server=http.createServer(async(req,res)=>{
+ try{
+  res.setHeader('Cache-Control','no-store');
+  if(!req.url.startsWith('/dav/')){
+   const p=req.url==='/'?'index.html':req.url.slice(1);
+   if(!/^[a-zA-Z0-9_.\/-]+$/.test(p)||p.split('/').includes('..')){res.writeHead(404).end();return;}
+   const bytes=await fs.readFile(path.join(root,p));res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'text/html');res.end(bytes);return;
+  }
+  if(req.headers.authorization!=='Basic '+Buffer.from('fixture:fixture-only').toString('base64')||req.headers['x-gc-contacts']!=='1'){res.writeHead(401).end();return;}
+  const href=req.url.slice(4);
+  if(req.method==='PROPFIND'&&href==='/fixture/'){res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(response('/fixture/','<d:resourcetype><d:collection/></d:resourcetype>')+response(book,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>Fixture book</d:displayname>')));return;}
+  if(req.method==='REPORT'&&href===book){reports++;res.writeHead(207,{'Content-Type':'application/xml'}).end(multi([...cards].map(([h,c])=>response(h,'<d:getetag>'+c.tag+'</d:getetag><c:address-data>'+xml(c.raw)+'</c:address-data>')).join('')));return;}
+  if(!href.startsWith(book)||!href.endsWith('.vcf')){res.writeHead(403).end();return;}
+  if(req.method==='PUT'){
+   const old=cards.get(href);if(old?req.headers['if-match']!==old.tag:req.headers['if-none-match']!=='*'){res.writeHead(412).end();return;}
+   let raw='';for await(const chunk of req)raw+=chunk;
+   cards.set(href,{raw,tag:'"r'+ ++revision+'"'});res.writeHead(old?204:201).end();return;
+  }
+  if(req.method==='DELETE'){
+   if(req.headers['if-match']!==cards.get(href)?.tag){res.writeHead(412).end();return;}
+   cards.delete(href);res.writeHead(204).end();return;
+  }
+  res.writeHead(405).end();
+ }catch{res.writeHead(500).end();}
+});
+let child, socket;
+try{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const origin='http://127.0.0.1:'+server.address().port;
+ child=spawn(browser,['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--user-data-dir='+path.join(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe']});
+ let stderr='';child.stderr.on('data',x=>stderr+=x);
+ let port;for(let i=0;i<400;i++){const m=stderr.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);if(m){port=m[1];break;}try{const active=(await fs.readFile(path.join(dir,'profile','DevToolsActivePort'),'utf8')).split(/\r?\n/)[0];if(/^\d+$/.test(active)){port=active;break;}}catch(e){if(e.code!=='ENOENT')throw e;}if(child.exitCode!==null)throw Error('Chromium exited: '+stderr.slice(-500));await pause(100);}
+ if(!port)throw Error('Chromium DevTools startup timeout: '+stderr.slice(-1200));
+ let pages;for(let i=0;i<100;i++){try{pages=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)})).json();if(pages.some(x=>x.type==='page'))break;}catch{}await pause(100);}if(!pages?.some(x=>x.type==='page'))throw Error('No DevTools page available.');
+ socket=new WebSocket(pages.find(x=>x.type==='page').webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true})});
+ let next=0, autoConfirm=false;const pending=new Map();
+ function cdp(method,params={}){const id=++next;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});}
+ socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result);}if(m.method==='Page.javascriptDialogOpening')cdp('Page.handleJavaScriptDialog',{accept:autoConfirm}).catch(()=>{});});
+ async function js(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
+ async function wait(expression){for(let i=0;i<100;i++){try{if(await js(expression))return;}catch(e){if(!/Execution context was destroyed|Cannot find context/i.test(e.message))throw e;}await pause(100);}throw Error('Timed out: '+expression);}
+ const click=async label=>{await wait('[...document.querySelectorAll("button")].some(x=>x.textContent.trim()==='+JSON.stringify(label)+'&&!x.disabled)');return js('(()=>{const b=[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==='+JSON.stringify(label)+');if(!b||b.disabled)throw Error("Missing or disabled button");b.click();return true})()');};
+ const input=(label,value)=>js('(()=>{const l=[...document.querySelectorAll("label")].find(x=>x.textContent.trim().startsWith('+JSON.stringify(label)+'));const e=l.querySelector("input,textarea");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+ const has=s=>'!!document.body&&document.body.innerText.includes('+JSON.stringify(s)+')';
+ await cdp('Page.enable');await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:download});
+ await cdp('Page.navigate',{url:origin});await wait(has('Connect to your address books'));
+ await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has('No matching entries.'));
+ await click('New contact');await input('Name','Synthetic Contact');await input('Email addresses','fixture@example.invalid');await click('Save');await wait(has('Synthetic Contact'));assert.equal(cards.size,1);
+ await click('New group');await input('Name','Synthetic Group');await js('document.querySelector("input[type=checkbox]").click()');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
+ const group=[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.match(group.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:/);
+ await click('Synthetic Group');await wait(has('Synthetic Contact'));
+ await click('All contacts');await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await input('Name','Updated Contact');await click('Save');await wait(has('Updated Contact'));
+ const before=reports;autoConfirm=false;await click('Export address book');await wait('!document.querySelector("[role=status]")');assert.equal((await fs.readdir(download)).length,0);assert.ok(reports>before);
+ autoConfirm=true;await click('Export address book');await wait(has('Export prepared'));
+ let file;for(let i=0;i<100;i++){file=(await fs.readdir(download)).find(x=>x.endsWith('.vcf'));if(file)break;await pause(100);}
+ assert.ok(file);const data=await fs.readFile(path.join(download,file),'utf8');assert.equal(data.match(/BEGIN:VCARD/g).length,2);assert.match(data,/Updated Contact/);assert.match(data,/X-ADDRESSBOOKSERVER-MEMBER/);
+ await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));
+ const entry=[...cards].find(([,v])=>v.raw.includes('Updated Contact'));entry[1].tag='"external-change"';await click('Delete permanently');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,2);await click('Cancel');await click('Refresh');await wait(has('Updated Contact'));await js('document.querySelector(".entry").click()');await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);
+ await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);
+ console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, sign-out and empty storage.');
+}finally{
+ if(socket)socket.close();if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}
+ await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});
+}

@@ -15,6 +15,11 @@ jobs:
       - run: npm test && npm run build
         working-directory: web
       - run: python3 -m unittest discover -s tests
+      - name: Real Chromium synthetic contacts acceptance
+        run: |
+          set -euo pipefail
+          browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          CHROMIUM_BIN="$browser" node tests/browser-smoke.mjs
   android:
     runs-on: ubuntu-24.04
     steps:
