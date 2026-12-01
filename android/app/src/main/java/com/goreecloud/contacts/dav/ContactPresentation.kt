@@ -3,6 +3,10 @@ package com.goreecloud.contacts.dav
 import java.util.Locale
 
 object ContactPresentation {
+    /** Display-only label: the full book name and href remain the authoritative identity. */
+    fun bookLabel(name:String):String = name.trim().trimEnd('/').substringAfterLast('/').ifBlank{"Address book"}
+    fun hasProfile(c:Card):Boolean = listOf(c.org,c.nickname,c.title,c.birthday,c.anniversary).any{it.isNotBlank()} || c.websites.any{it.isNotBlank()}
+
     // Keep the existing normalized directory ordering; never reorder the server data.
     fun section(name:String):String {
         val normalized=Directory.normalized(name)

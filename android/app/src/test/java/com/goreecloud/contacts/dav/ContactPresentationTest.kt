@@ -2,6 +2,15 @@ package com.goreecloud.contacts.dav
 import org.junit.Assert.*
 import org.junit.Test
 class ContactPresentationTest {
+ @Test fun bookLabelsAndOptionalFields(){
+   assertEquals("businesses",ContactPresentation.bookLabel("goreecloud/businesses"))
+   assertEquals("Family",ContactPresentation.bookLabel("Family"))
+   assertEquals("Address book",ContactPresentation.bookLabel("/"))
+   assertFalse(ContactPresentation.hasProfile(Card()))
+   assertTrue(ContactPresentation.hasProfile(Card(birthday="2000-01-01")))
+   assertTrue(ContactPresentation.hasProfile(Card(websites=listOf("https://example.invalid"))))
+ }
+
  @Test fun directoryPresentation(){
    assertEquals("E",ContactPresentation.section("Élodie Example"))
    assertEquals("#",ContactPresentation.section("123"))
