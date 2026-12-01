@@ -7,7 +7,7 @@ export const esc = s => String(s).replace(/\\/g,"\\\\").replace(/\r\n|\r|\n/g,"\
 export const unesc = s => s.replace(/\\([nN,;\\])/g,(_,v)=>v.toLowerCase()==="n"?"\n":v);
 export const key = line => line.split(":",1)[0].split(";",1)[0].split(".").pop().toUpperCase();
 export const values = (raw,k) => unfold(raw).filter(l=>key(l)===k).map(l=>unesc(l.slice(l.indexOf(":")+1)));
-const extra={nickname:"NICKNAME",title:"TITLE",websites:"URL",birthday:"BDAY",anniversary:"ANNIVERSARY",favorite:"X-GOREECLOUD-FAVORITE",archived:"X-GOREECLOUD-ARCHIVED"};
+const extra={nickname:"NICKNAME",title:"TITLE",websites:"URL",birthday:"BDAY",anniversary:"ANNIVERSARY",favorite:"X-GOREECLOUD-FAVORITE",archived:"X-GOREECLOUD-ARCHIVED",trashed:"X-GOREECLOUD-TRASHED"};
 const annKeys=["ANNIVERSARY","X-GOREECLOUD-ANNIVERSARY"];
 const displayDate=s=>/^\d{8}$/.test(s)?s.slice(0,4)+"-"+s.slice(4,6)+"-"+s.slice(6):s;
 function dateValue(s,version){
@@ -17,17 +17,17 @@ function dateValue(s,version){
 }
 function profile(raw){
  const v=k=>values(raw,k), text=k=>v(k)[0]||"";
- return {nickname:text("NICKNAME"),title:text("TITLE"),websites:v("URL"),birthday:displayDate(text("BDAY")),anniversary:displayDate(annKeys.map(text).find(Boolean)||""),favorite:v(extra.favorite).includes("TRUE"),archived:v(extra.archived).includes("TRUE")};
+ return {nickname:text("NICKNAME"),title:text("TITLE"),websites:v("URL"),birthday:displayDate(text("BDAY")),anniversary:displayDate(annKeys.map(text).find(Boolean)||""),favorite:v(extra.favorite).includes("TRUE"),archived:v(extra.archived).includes("TRUE"),trashed:v(extra.trashed).includes("TRUE")};
 }
 function profileChanges(data,old,version){
- const previous=old?profile(old.raw):{nickname:"",title:"",websites:[],birthday:"",anniversary:"",favorite:false,archived:false};
+ const previous=old?profile(old.raw):{nickname:"",title:"",websites:[],birthday:"",anniversary:"",favorite:false,archived:false,trashed:false};
  const changed=new Set(), added=[];
  for(const [field,keyName] of Object.entries(extra)){
    const prior=previous[field],next=data[field]??prior;
    if(JSON.stringify(next)===JSON.stringify(prior))continue;
    const keys=field==="anniversary"?annKeys:[keyName];
    keys.forEach(k=>changed.add(k));
-   if(field==="favorite"||field==="archived"){if(next===true)added.push(keyName+":TRUE");continue;}
+   if(field==="favorite"||field==="archived"||field==="trashed"){if(next===true)added.push(keyName+":TRUE");continue;}
    const existing=old?unfold(old.raw).filter(l=>keys.includes(key(l))):[];
    if(field!=="websites"&&existing.length>1)throw Error("Unsupported repeated profile property; original retained.");
    if(field==="websites"){

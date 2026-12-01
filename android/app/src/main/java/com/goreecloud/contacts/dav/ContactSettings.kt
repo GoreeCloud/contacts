@@ -29,7 +29,7 @@ object ContactPreferences{
 }
 @Composable internal fun SettingsScreen(settings:ContactSettings,onSettings:(ContactSettings)->Unit,blockCapture:Boolean,onCapture:(Boolean)->Unit,
     username:String,bookName:String,bookAvailable:Boolean,busy:Boolean,onBack:()->Unit,onRefresh:()->Unit,onCreateBook:()->Unit,
-    onImport:()->Unit,onBulk:()->Unit,onExport:()->Unit,onDuplicates:()->Unit,onSignOut:()->Unit){
+    onImport:()->Unit,onBulk:()->Unit,onExport:()->Unit,onDuplicates:()->Unit,onTrash:()->Unit,onSignOut:()->Unit){
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onBack,enabled=!busy){GcGlyph(R.drawable.gc_arrow_left,"Back")}
@@ -50,6 +50,9 @@ object ContactPreferences{
                 SettingToggle("Show contact details in list","Display phone, email or organization beneath names",settings.showSecondary,!busy){onSettings(settings.copy(showSecondary=it))}
                 SettingAction("Review possible duplicates","Compare matching phone or email values; no automatic merge",R.drawable.gc_users,bookAvailable&&!busy,onDuplicates)
             }
+            SettingGroup("Recovery"){
+                SettingAction("Trash","Restore contacts or explicitly delete them permanently",R.drawable.gc_folder,bookAvailable&&!busy,onTrash)
+            }
             SettingGroup("Import and export"){
                 SettingAction("Import a contact","Choose one vCard",R.drawable.gc_upload,bookAvailable&&!busy,onImport)
                 SettingAction("Import multiple contacts","Up to 50 individual vCards",R.drawable.gc_upload,bookAvailable&&!busy,onBulk)
@@ -62,7 +65,7 @@ object ContactPreferences{
                 SettingInfo("Preferences","Stored locally on this device")
             }
             SettingGroup("About"){
-                SettingInfo("GoreeCloud Contacts","0.1.0 · Development preview")
+                SettingInfo("GoreeCloud Contacts",BuildConfig.VERSION_NAME+" · Build "+BuildConfig.VERSION_CODE+" · Development preview")
                 SettingInfo("Storage","Radicale · CardDAV")
                 SettingInfo("Privacy","No analytics or automatic device-contact uploads")
             }
