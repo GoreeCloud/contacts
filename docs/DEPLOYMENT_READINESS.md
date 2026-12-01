@@ -60,3 +60,9 @@ The 1 MiB vCard gateway budget deliberately limits extremely large imported
 cards/photos; unsupported records fail explicitly. Existing CardDAV path
 limitations remain. Central Identity SSO and runtime MIPS integration remain
 separate gates.
+
+## Isolated Compose candidate — December 1, 2026
+
+Pinned Docker Official Image digests, reproducible locked npm dependencies with lifecycle scripts disabled, non-root runtime, read-only filesystem, dropped capabilities, resource bounds, static-only health check, and a dedicated project network. The server remains loopback-bound by default; only explicit container mode listens on the container interface. Compose publishes no ports, mounts no host data, attaches no existing ingress network, and uses no production credentials. The staging network allows outbound HTTPS for the fixed Radicale origin, but acceptance uses only unauthenticated static/denied-request checks. Do not attach to Caddy or change DNS until the separate production gates are met.
+
+Validate the rendered configuration with `docker compose -p goreecloud-contacts-qa config`, then build and start with `docker compose -p goreecloud-contacts-qa up -d --build`. Use `docker compose -p goreecloud-contacts-qa ps` and inspect the service's health, user, capabilities and published ports. Roll back this isolated project with `docker compose -p goreecloud-contacts-qa down` only; do not remove unrelated images, volumes or networks.
