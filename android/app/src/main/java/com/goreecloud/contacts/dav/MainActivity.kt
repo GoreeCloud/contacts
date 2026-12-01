@@ -249,6 +249,19 @@ class MainActivity:ComponentActivity(){
       if(data.photoEdit?.isNotEmpty()==true)Text("Photo will be saved to Radicale with this contact.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
    CompactContactField(data.name,{draft=data.copy(name=it)},if(data.group)"Group name" else "Name",enabled=!busy)
+   if(!data.group)EditorSection("Name details","First, middle, last, prefix and suffix",false){
+      val parts=data.nameEdit?:StructuredName.parse(data.raw)
+      if(parts==null)Text("Advanced imported name is preserved; edit the display name separately.",style=MaterialTheme.typography.bodySmall)
+      else{
+         CompactContactField(parts.prefix,{draft=data.copy(nameEdit=parts.copy(prefix=it))},"Prefix",enabled=!busy)
+         CompactContactField(parts.given,{draft=data.copy(nameEdit=parts.copy(given=it))},"First name",enabled=!busy)
+         CompactContactField(parts.middle,{draft=data.copy(nameEdit=parts.copy(middle=it))},"Middle name",enabled=!busy)
+         CompactContactField(parts.family,{draft=data.copy(nameEdit=parts.copy(family=it))},"Last name",enabled=!busy)
+         CompactContactField(parts.suffix,{draft=data.copy(nameEdit=parts.copy(suffix=it))},"Suffix",enabled=!busy)
+         TextButton(enabled=!busy&&StructuredName.display(parts).isNotBlank(),onClick={draft=data.copy(name=StructuredName.display(parts))}){Text("Use as display name")}
+      }
+   }
+
    if(data.group){
       Text("Group members")
       contacts.filter{it.uid.isNotEmpty()}.forEach{member->Row{Checkbox(checked=member.uid in data.members,onCheckedChange={yes->draft=data.copy(members=if(yes)data.members+member.uid else data.members-member.uid)},enabled=!busy);Text(member.name+(if(member.archived)" (archived)" else ""),Modifier.padding(top=12.dp))}}
@@ -526,6 +539,7 @@ class MainActivity:ComponentActivity(){
                     LabeledValues.options(key).forEach{type->DropdownMenuItem(text={Text(LabeledValues.label(type))},onClick={open=false;update(row.copy(type=type))})}
                 }
             }
+            Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked=row.preferred,enabled=enabled,onCheckedChange={update(row.copy(preferred=it))});Text("Preferred "+label.lowercase())}
         }else Text("Advanced imported $label — preserved, read-only",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     TextButton(enabled=enabled&&current.count{it.source==null}<40,onClick={onChange(current+LabeledValue())}){GcGlyph(R.drawable.gc_plus,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Add $addLabel")}

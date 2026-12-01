@@ -17,7 +17,7 @@ object ContactPresentation {
         .joinToString(""){String(Character.toChars(it.codePointAt(0))).uppercase(Locale.ROOT)}
         .ifBlank{"?"}
     fun primaryLine(card:Card):String = if(card.group) "${card.members.size} members" else
-        card.phone.firstOrNull{it.isNotBlank()} ?: card.email.firstOrNull{it.isNotBlank()} ?: card.org.ifBlank{"Contact"}
+        LabeledValues.rows(card,"TEL").firstOrNull{it.preferred&&it.value.isNotBlank()}?.value ?: card.phone.firstOrNull{it.isNotBlank()} ?: LabeledValues.rows(card,"EMAIL").firstOrNull{it.preferred&&it.value.isNotBlank()}?.value ?: card.email.firstOrNull{it.isNotBlank()} ?: card.org.ifBlank{"Contact"}
     // No extensions, USSD, pauses, URI parameters, or arbitrary intent schemes.
     fun dialNumber(raw:String):String? {
         if(raw.any{it.isISOControl()})return null
