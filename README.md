@@ -1,6 +1,6 @@
 # GoreeCloud Contacts
 
-Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.17 development preview — not a production release.**
+Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.18 development preview — not a production release.**
 
 ## Implemented
 
@@ -8,6 +8,7 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 - Create, view, search and edit contacts. Recoverable Trash uses an X-GOREECLOUD-TRASHED marker on the same vCard and preserves prior archive/favorite state and group references. Restore from Trash or explicitly confirm permanent deletion there. No automatic purge; other CardDAV clients may still display trashed records. Full-book exports include Trash. Group deletion remains explicitly confirmed and permanent.
 - Create, rename, edit membership and delete groups without deleting member contacts. Group cards use vCard 3 Apple-compatible extension properties; existing vCard 4 KIND/MEMBER groups can be edited. Radicale stores both as vCards, not ACLs.
 - Explicit full-address-book vCard export on web and Android, using a fresh server snapshot; includes group records and private fields only after confirmation, with an unencrypted-file warning. Android uses the system document chooser.
+- Explicit contact duplication and combine preview: create a new UID with saved name, organization and supported phone/email fields only; or add missing supported methods to another active contact in the same address book. Normalized duplicate methods are skipped, complex imported methods are left untouched, both original records remain after combining, and existing target preferences are preserved. Fresh source and target revisions checked before conditional write; no cross-record atomic transaction or automatic deletion.
 - Directory tools: accent-insensitive search of names/organization/email, digit-normalized phone search (7–15 digits), name A–Z/Z–A and organization sorting, phone/email filters, and read-only possible-duplicate review. Private notes are excluded from search; no automatic merges.
 - Bulk individual-contact import: up to 50 plain UTF-8 vCards per 4 MiB file, each limited to 512 KiB. Preview names and destination, fresh UID skip planning, deterministic create-only PUTs, sequential writes, stop on first failure, explicit confirmed-added/skipped/unconfirmed/not-attempted summary. Entire malformed or duplicate-UID file rejected before writes; no groups or atomic rollback.
 - Privacy-controlled individual vCard export: name only by default, optionally email, phone and organization; fresh UID, no raw metadata, notes, dates, addresses, relationships or membership. User selects destination, no automatic transmission.

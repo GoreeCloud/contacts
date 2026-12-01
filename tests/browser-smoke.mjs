@@ -182,8 +182,19 @@ try{
  await fs.writeFile(bulk,makeFixture('bulk-first','First')+makeFixture('bulk-failure','Failure')+makeFixture('bulk-last','Last'));
  failUid='bulk-failure';await chooseBulk();await click('Confirm bulk import');await wait(has('1 confirmed added, 0 existing UID skipped, 1 unconfirmed, 1 not attempted'));failUid=null;
  assert.equal(cards.size,5);assert.ok([...cards.values()].some(v=>v.raw.includes('UID:bulk-first')));assert.ok(![...cards.values()].some(v=>v.raw.includes('UID:bulk-last')));
+ await click('All contacts');
+ await js('[...document.querySelectorAll(".entry")].find(e=>e.textContent.includes("Élodie Example")).click()');await wait(has('Edit contact'));
+ const original=detailCard(), count=cards.size;
+ await click('Duplicate contact fields');await click('Cancel transfer');assert.equal(cards.size,count);assert.equal(detailCard(),original);
+ await click('Duplicate contact fields');await click('Create copy');await wait(has('Contact copy created.'));assert.equal(cards.size,count+1);assert.equal(detailCard(),original);
+ const copy=[...cards.values()].find(v=>v.raw.includes('FN:Élodie Example')&&!v.raw.includes('UID:fixture-import'));
+ assert.ok(copy);assert.doesNotMatch(copy.raw,/NOTE:|PHOTO|X-GOREECLOUD/);
+ await js('[...document.querySelectorAll(".entry")].find(e=>e.textContent.includes("Élodie Example")).click()');await click('Combine contact methods');
+ await js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Receiving contact")).querySelector("select");const o=[...e.options].find(o=>o.textContent==="New Batch");e.value=o.value;e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+ await click('Add methods');await wait(has('Contact methods combined. Source retained.'));assert.equal(cards.size,count+1);assert.equal(detailCard(),original);
+ assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-new')).raw,/EMAIL;TYPE=WORK:fixture@example.invalid/);
  await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);assert.equal(await js('document.documentElement.dataset.gcTheme'),'auto');
- console.log('PASS Chromium: branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale Trash rejection, recoverable Trash, restore, canceled and confirmed permanent delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, structured names and preferred/labeled phone/email edits, address and relationship add/edit/remove, photo picker/preview/cancel/save/avatar/remove, settings/theme/photo/detail preferences, selected-field sharing, bulk import/cancel/skip/partial failure, sign-out and empty storage.');
+ console.log('PASS Chromium: branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale Trash rejection, recoverable Trash, restore, canceled and confirmed permanent delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, structured names and preferred/labeled phone/email edits, address and relationship add/edit/remove, photo picker/preview/cancel/save/avatar/remove, settings/theme/photo/detail preferences, selected-field sharing, bulk import/cancel/skip/partial failure, contact copy and non-destructive combine, sign-out and empty storage.');
 }finally{
  if(socket)socket.close();if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}
  await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});

@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun ContactProfile(card:Card,groups:List<Card>,contacts:List<Card>,busy:Boolean,onBack:()->Unit,onEdit:()->Unit,onShare:()->Unit,onDelete:()->Unit,onRestore:()->Unit,onFavorite:()->Unit,onArchive:()->Unit,onMember:(Card)->Unit,onGroup:(Card)->Unit,onAction:(String,String)->Unit,canShare:Boolean){
+@Composable internal fun ContactProfile(card:Card,groups:List<Card>,contacts:List<Card>,busy:Boolean,onBack:()->Unit,onEdit:()->Unit,onShare:()->Unit,onDelete:()->Unit,onCopy:()->Unit,onCombine:()->Unit,onRestore:()->Unit,onFavorite:()->Unit,onArchive:()->Unit,onMember:(Card)->Unit,onGroup:(Card)->Unit,onAction:(String,String)->Unit,canShare:Boolean){
     var more by remember(card.href){mutableStateOf(false)}
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -72,6 +72,10 @@ import androidx.compose.ui.unit.dp
                     if(!card.group&&!card.trashed){
                         DropdownMenuItem(text={Text(if(card.favorite)"Remove from favorites" else "Add to favorites")},onClick={more=false;onFavorite()})
                         DropdownMenuItem(text={Text(if(card.archived)"Restore contact" else "Archive contact")},onClick={more=false;onArchive()})
+                        if(ContactTransfer.eligible(card)){
+                            DropdownMenuItem(text={Text("Duplicate contact fields")},onClick={more=false;onCopy()})
+                            DropdownMenuItem(text={Text("Combine contact methods")},onClick={more=false;onCombine()})
+                        }
                         DropdownMenuItem(text={Text("Share selected fields")},enabled=canShare,onClick={more=false;onShare()})
                     }
                     if(card.trashed)DropdownMenuItem(text={Text("Restore from Trash")},onClick={more=false;onRestore()})

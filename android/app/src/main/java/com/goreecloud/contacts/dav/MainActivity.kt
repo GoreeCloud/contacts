@@ -102,6 +102,8 @@ class MainActivity:ComponentActivity(){
  var old by remember{mutableStateOf<Card?>(null)};var draft by remember{mutableStateOf<Card?>(null)}
  var bookName by remember{mutableStateOf("")};var newBook by remember{mutableStateOf(false)}
  var discardEdit by remember{mutableStateOf(false)}
+ var transferMode by remember{mutableStateOf<String?>(null)}
+ var transferTarget by remember{mutableStateOf<Card?>(null)}
  var confirmDelete by remember{mutableStateOf(false)};var message by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
  val scope=rememberCoroutineScope()
  fun task(block:suspend ()->Unit){if(busy)return;busy=true;message="";scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){message=e.message?.takeIf{it.startsWith("CardDAV")||it.startsWith("Sign-in")||it.startsWith("Contact changed")||it.startsWith("Enter ")||it.startsWith("Unsupported")||it.startsWith("This vCard UID")}?:"Request failed. Refresh before retrying."}finally{busy=false}}}
@@ -321,6 +323,8 @@ class MainActivity:ComponentActivity(){
       onEdit={draft=saved},
       onShare={shareFields=ShareFields()},
       onDelete={confirmDelete=true},
+      onCopy={transferTarget=null;transferMode="copy"},
+      onCombine={transferTarget=null;transferMode="combine"},
       onRestore={task{
           withContext(Dispatchers.IO){c.save(book,saved.copy(trashed=false),saved)}
           filter=if(saved.archived)"archive" else "all";mode="any";query="";old=null;load(c,book)
@@ -480,6 +484,44 @@ class MainActivity:ComponentActivity(){
     AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)pendingImport=null},title={Text("Import contact?")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Address book: "+(books.find{it.href==target}?.name?:target));Text(card.name);Text(card.email.joinToString(", ").ifEmpty{"No email"});Text(card.phone.joinToString(", ").ifEmpty{"No phone"});Text("All supplied fields, including private notes and metadata, will be sent to Radicale. Existing UID matches are rejected; no overwrite.")}},confirmButton={Button(enabled=!busy&&target==book,onClick={task{withContext(Dispatchers.IO){c.importCard(target,card)};pendingImport=null;filter="all";mode="any";query="";load(c,target);message="Contact imported."}}){Text("Import contact")}},dismissButton={TextButton(enabled=!busy,onClick={pendingImport=null}){Text("Cancel")}})
  }
  if(exportConfirm)AlertDialog(properties=captureDialogProperties,onDismissRequest={exportConfirm=false;pendingExport?.fill(0);pendingExport=null},title={Text("Export address book?")},text={Text("Export "+exportCount+" vCards including groups, Trash and private fields. The file is unencrypted; choose a private destination.")},confirmButton={Button(onClick={exportConfirm=false;exportLauncher.launch("GoreeCloud-Contacts.vcf")}){Text("Choose destination")}},dismissButton={TextButton(onClick={exportConfirm=false;pendingExport?.fill(0);pendingExport=null}){Text("Cancel")}})
+ if(transferMode!=null&&old!=null&&c!=null){
+    val source=old!!
+    val copy=transferMode=="copy"
+    val candidates=contacts.filter{ContactTransfer.eligible(it)&&it.href!=source.href&&it.uid!=source.uid}
+    val plan=remember(source,transferTarget,copy){if(copy||transferTarget!=null)runCatching{ContactTransfer.plan(source,transferTarget)}.getOrNull()else null}
+    fun closeTransfer(){transferMode=null;transferTarget=null}
+    AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)closeTransfer()},title={Text(if(copy)"Duplicate selected contact fields" else "Combine contact methods")},
+      text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("Source: "+source.name)
+        if(!copy){
+          Text("Choose the contact to receive missing phone and email fields. Both originals remain; the source is not deleted.")
+          if(candidates.isEmpty())Text("No other active contacts in this book.")
+          candidates.forEach{target->Row(verticalAlignment=Alignment.CenterVertically){
+             RadioButton(selected=transferTarget?.href==target.href,onClick={transferTarget=target},enabled=!busy)
+             Text(target.name,Modifier.weight(1f))
+          }}
+        }else Text("Creates a new contact with a new UID, name, organization and supported phone/email fields only. Photos, notes, addresses, groups and other metadata are not copied.")
+        if(plan!=null){
+           Text("Preview: "+plan.phones.size+" phone(s), "+plan.emails.size+" email(s) to add. "+plan.skipped+" duplicate or unsupported fields skipped.")
+           plan.phones.forEach{Text(LabeledValues.label(it.type)+": "+it.value)}
+           plan.emails.forEach{Text(LabeledValues.label(it.type)+": "+it.value)}
+        }else if(copy||transferTarget!=null)Text("Unsupported transfer.")
+        if(!copy)Text("Existing target details and preferences remain unchanged. New methods are not marked preferred.")
+      }},confirmButton={Button(enabled=!busy&&plan!=null&&(copy||plan.phones.isNotEmpty()||plan.emails.isNotEmpty()),onClick={
+         val selected=transferTarget
+         closeTransfer()
+         task{
+            withContext(Dispatchers.IO){
+               val latest=c.list(book);val freshSource=ContactTransfer.verify(source,latest)
+               val freshTarget=selected?.let{ContactTransfer.verify(it,latest)}
+               val freshPlan=ContactTransfer.plan(freshSource,freshTarget)
+               c.save(book,freshPlan.data,freshTarget)
+            }
+            old=null;draft=null;filter="all";mode="any";query="";load(c,book)
+            message=if(copy)"Contact copy created." else "Contact methods combined. Source retained."
+         }
+      }){Text(if(copy)"Create copy" else "Add methods")}},dismissButton={TextButton(enabled=!busy,onClick={closeTransfer()}){Text("Cancel")}})
+ }
  if(confirmDelete&&old!=null&&c!=null){
     val prior=old!!
     val permanent=prior.group||prior.trashed
