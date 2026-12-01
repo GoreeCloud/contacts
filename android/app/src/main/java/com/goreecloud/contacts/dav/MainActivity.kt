@@ -252,11 +252,12 @@ class MainActivity:ComponentActivity(){
     }},onCreateBook={settingsOpen=false;newBook=true},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},
     onDuplicates={filter="all";mode="duplicates";query="";settingsOpen=false},onTrash={filter="trash";mode="any";query="";settingsOpen=false},onSignOut={signOut()})
  }else if(manageCards!=null){
-   BulkManageScreen(manageCards.orEmpty(),busy,onCancel={manageCards=null},onApply={selected,action->
+   BulkManageScreen(manageCards.orEmpty(),groups,busy,onCancel={manageCards=null},onApply={selected,action,target->
        task{
           manageCards=null
           val result=withContext(Dispatchers.IO){
-             val plan=BulkManage.plan(selected,c.list(book),action)
+             val fresh=c.list(book)
+             val plan=if(action.startsWith("group-"))listOf(GroupMembership.plan(selected,requireNotNull(target),fresh,action)) else BulkManage.plan(selected,fresh,action)
              BulkManage.execute(plan){change->c.save(book,change.next,change.old)}
           }
           try{load(c,book);message=result.summary()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){message=result.summary()+" Directory refresh failed; refresh manually."}

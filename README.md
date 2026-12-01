@@ -1,6 +1,6 @@
 # GoreeCloud Contacts
 
-Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.23 development preview — not a production release.**
+Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.24 development preview — not a production release.**
 
 ## Implemented
 
@@ -60,3 +60,5 @@ Existing properties outside edited fields are preserved logically, not byte-for-
 MIPS: GC UI adopted from pinned source; Radicale remains data authority (Mesh); privacy design follows GoreeShield and security boundaries follow Wardveil. Central Identity SSO, runtime MIPS policy integrations, production deployment, browser/device acceptance, complete recovery tests and release signing remain outstanding. Do not enter production credentials until the deployed HTTPS front end has been qualified.
 
 - Bulk management also supports archived contacts and Trash restoration, with action-specific selections and original archive state preserved. Edit revision conflicts retain the draft in memory and offer explicit server-version review and reload; no forced overwrite or automatic merge.
+
+- Bulk add/remove group membership for up to 25 active same-book contacts. Preview and fresh revision checks cover the target group and each selected contact; one conditional group write, no contact writes. Noncanonical or ambiguous member properties are rejected rather than normalized.
