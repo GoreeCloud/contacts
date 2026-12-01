@@ -7,7 +7,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -78,30 +84,52 @@ class MainActivity:ComponentActivity(){
  val shown=remember(entries,query,filter,mode,sort){Directory.select(entries,query,filter,mode,sort)}
  val duplicateCount=remember(entries){Directory.duplicates(entries).size}
 
- Surface(Modifier.fillMaxSize()){
+ Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
  Column(Modifier.safeDrawingPadding().padding(16.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)){
- Text("GoreeCloud Contacts",style=MaterialTheme.typography.headlineMedium)
- Text("Private address books · Radicale",style=MaterialTheme.typography.bodyMedium)
- if(message.isNotEmpty())Text(message,color=MaterialTheme.colorScheme.error)
+ Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+   Image(painterResource(R.drawable.contacts_icon),contentDescription=null,modifier=Modifier.size(52.dp))
+   Column(Modifier.weight(1f)){
+      Text("GOREECLOUD",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      Text("Contacts",style=MaterialTheme.typography.headlineMedium)
+      Text("Private address books · Radicale",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   }
+ }
+
+ if(message.isNotEmpty())Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){Text(message,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  val c=client
  if(c==null){
+   ElevatedCard(Modifier.fillMaxWidth().weight(1f),shape=RoundedCornerShape(28.dp)){
+   Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+   Text("Your private directory",style=MaterialTheme.typography.headlineSmall)
+   Text("Connect to your Radicale address books.",color=MaterialTheme.colorScheme.onSurfaceVariant)
    OutlinedTextField(user,{user=it},label={Text("Username")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
    OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
    Text("Session only. No contacts permission, local contact upload, or persistent password storage.")
-   Button(enabled=!busy&&user.isNotBlank()&&password.isNotBlank(),onClick={val u=user;val p=password;password="";task{val dav=Dav(u,p);val b=withContext(Dispatchers.IO){dav.books()};books=b;client=dav;load(dav,b.firstOrNull()?.href.orEmpty())}}){Text("Connect")}
+   Button(enabled=!busy&&user.isNotBlank()&&password.isNotBlank(),onClick={val u=user;val p=password;password="";task{val dav=Dav(u,p);val b=withContext(Dispatchers.IO){dav.books()};books=b;client=dav;load(dav,b.firstOrNull()?.href.orEmpty())}} ,modifier=Modifier.fillMaxWidth()){Text("Connect")}
+   }
+   }
  }else if(draft!=null){
    val data=draft!!
    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-   Text(if(data.group)"Edit group" else "Edit contact",style=MaterialTheme.typography.titleLarge)
+   Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+      ContactAvatar(data.name.ifBlank{"?"},Modifier.size(64.dp))
+      Column(Modifier.weight(1f)){
+         Text(if(data.group)if(old==null)"New group" else "Edit group" else if(old==null)"New contact" else "Edit contact",style=MaterialTheme.typography.titleLarge)
+         Text(if(old==null)"Create in selected address book" else "Changes save to Radicale",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+   }
+   Text("Identity",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
    OutlinedTextField(data.name,{draft=data.copy(name=it)},label={Text("Name")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
    if(data.group){
       Text("Group members")
       contacts.filter{it.uid.isNotEmpty()}.forEach{member->Row{Checkbox(checked=member.uid in data.members,onCheckedChange={yes->draft=data.copy(members=if(yes)data.members+member.uid else data.members-member.uid)},enabled=!busy);Text(member.name+(if(member.archived)" (archived)" else ""),Modifier.padding(top=12.dp))}}
    }else{
+      Text("Contact information",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
       OutlinedTextField(data.email.joinToString("\n"),{draft=data.copy(email=it.split("\n"))},label={Text("Email addresses (one per line)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
       OutlinedTextField(data.phone.joinToString("\n"),{draft=data.copy(phone=it.split("\n"))},label={Text("Phone numbers (one per line)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
       OutlinedTextField(data.org,{draft=data.copy(org=it)},label={Text("Organization")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+      Text("Profile",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
       OutlinedTextField(data.nickname,{draft=data.copy(nickname=it)},label={Text("Nickname")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
       OutlinedTextField(data.title,{draft=data.copy(title=it)},label={Text("Job title")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
       OutlinedTextField(data.websites.joinToString("\n"),{draft=data.copy(websites=it.split("\n"))},label={Text("Websites (one per line)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
@@ -110,7 +138,7 @@ class MainActivity:ComponentActivity(){
       Row{Checkbox(checked=data.favorite,onCheckedChange={draft=data.copy(favorite=it)},enabled=!busy);Text("Favorite contact",Modifier.padding(top=12.dp))}
       Row{Checkbox(checked=data.archived,onCheckedChange={draft=data.copy(archived=it)},enabled=!busy);Text("Archive contact",Modifier.padding(top=12.dp))}
       Text("Archived contacts stay in Radicale and can be restored from Archived contacts. Other CardDAV clients may still display them.",style=MaterialTheme.typography.bodySmall)
-      Text("Postal addresses",style=MaterialTheme.typography.titleMedium)
+      Text("Postal addresses",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
       if(data.unsupportedAddresses>0)Text("${data.unsupportedAddresses} advanced imported addresses preserved but not editable here.")
       data.addresses.forEachIndexed{i,a->
          HorizontalDivider()
@@ -122,7 +150,7 @@ class MainActivity:ComponentActivity(){
          OutlinedButton(enabled=!busy,onClick={draft=data.copy(addresses=data.addresses.filterIndexed{j,_->j!=i})}){Text("Remove address")}
       }
       OutlinedButton(enabled=!busy&&data.addresses.size<40,onClick={draft=data.copy(addresses=data.addresses+PostalAddress())}){Text("Add address")}
-      Text("Relationships",style=MaterialTheme.typography.titleMedium)
+      Text("Relationships",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
       Text("Names only; no automatic reciprocal links or access permissions.",style=MaterialTheme.typography.bodySmall)
       if(data.unsupportedRelationships>0)Text("${data.unsupportedRelationships} advanced imported relationships preserved.")
       data.relationships.forEachIndexed{i,r->
@@ -132,52 +160,86 @@ class MainActivity:ComponentActivity(){
          OutlinedButton(enabled=!busy,onClick={draft=data.copy(relationships=data.relationships.filterIndexed{j,_->j!=i})}){Text("Remove relationship")}
       }
       OutlinedButton(enabled=!busy&&data.relationships.size<40,onClick={draft=data.copy(relationships=data.relationships+Relationship())}){Text("Add relationship")}
+      Text("Private notes",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
       OutlinedTextField(data.note,{draft=data.copy(note=it)},label={Text("Notes")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
-   }
-   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-      Button(enabled=!busy&&data.name.isNotBlank(),onClick={val prior=old;task{withContext(Dispatchers.IO){c.save(book,data,prior)};if(!data.group&&data.archived!=(prior?.archived?:false)){filter=if(data.archived)"archive" else "all";mode="any";query=""};draft=null;old=null;load(c,book)}}){Text("Save")}
-      OutlinedButton(enabled=!busy,onClick={draft=null;old=null}){Text("Cancel")}
    }
    if(old!=null&&!data.group)OutlinedButton(enabled=!busy&&pendingExport==null,onClick={shareFields=ShareFields()}){Text("Prepare contact share")}
    if(old!=null)OutlinedButton(enabled=!busy,onClick={confirmDelete=true}){Text("Delete permanently")}
    }
- }else{
-   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-      OutlinedButton(enabled=!busy&&!choosingImport,onClick={pendingImport=null;pendingBatch=null;shareFields=null;mode="any";sort="name";pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();entries=emptyList();book="";filter="all";query="";user="";message=""}){Text("Sign out")}
-      OutlinedButton(enabled=!busy,onClick={newBook=true}){Text("New address book")}
+   HorizontalDivider()
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+      Button(modifier=Modifier.weight(1f),enabled=!busy&&data.name.isNotBlank(),onClick={val prior=old;task{withContext(Dispatchers.IO){c.save(book,data,prior)};if(!data.group&&data.archived!=(prior?.archived?:false)){filter=if(data.archived)"archive" else "all";mode="any";query=""};draft=null;old=null;load(c,book)}}){Text("Save")}
+      OutlinedButton(enabled=!busy,onClick={draft=null;old=null}){Text("Cancel")}
    }
-   if(books.isEmpty())Text("No address books. Create one to begin.")
-   else {
-      var expanded by remember{mutableStateOf(false)}
-      Box{OutlinedButton(enabled=!busy,onClick={expanded=true}){Text(books.find{it.href==book}?.name?:"Choose address book")};DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){books.forEach{b->DropdownMenuItem(text={Text(b.name)},onClick={expanded=false;filter="all";task{load(c,b.href)}})}}}
-      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-         Button(enabled=!busy,onClick={filter="all";mode="any";old=null;draft=Card()}){Text("New contact")}
-         OutlinedButton(enabled=!busy,onClick={old=null;draft=Card(group=true)}){Text("New group")}
+ }else{
+   var showActions by remember{mutableStateOf(false)}
+   var expanded by remember{mutableStateOf(false)}
+   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+      Box(Modifier.weight(1f)){
+         FilledTonalButton(enabled=!busy,onClick={expanded=true},modifier=Modifier.fillMaxWidth()){Text(books.find{it.href==book}?.name?:"Choose address book",maxLines=1,overflow=TextOverflow.Ellipsis)}
+         DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+            books.forEach{b->DropdownMenuItem(text={Text(b.name)},onClick={expanded=false;filter="all";task{load(c,b.href)}})}
+            DropdownMenuItem(text={Text("New address book")},onClick={expanded=false;newBook=true})
+         }
       }
-      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-         var showFilters by remember{mutableStateOf(false)}
-         Box{OutlinedButton(enabled=!busy,onClick={showFilters=true}){Text(if(filter=="all")"All contacts" else if(filter=="groups")"Groups" else if(filter=="favorites")"Favorites" else if(filter=="archive")"Archived contacts" else groups.find{"g:"+it.href==filter}?.name?:"Group")};DropdownMenu(expanded=showFilters,onDismissRequest={showFilters=false}){(listOf("all" to "All contacts","favorites" to "Favorites","archive" to "Archived contacts","groups" to "Groups")+groups.map{("g:"+it.href) to it.name}).forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={filter=id;mode="any";showFilters=false})}}}
-         OutlinedButton(enabled=!busy,onClick={task{load(c,book)}}){Text("Refresh")}
+      Box{
+         OutlinedButton(enabled=!busy&&!choosingImport,onClick={showActions=true}){Text("Actions")}
+         DropdownMenu(expanded=showActions,onDismissRequest={showActions=false}){
+            DropdownMenuItem(text={Text("New address book")},onClick={showActions=false;newBook=true})
+            DropdownMenuItem(text={Text("New group")},enabled=book.isNotEmpty(),onClick={showActions=false;old=null;draft=Card(group=true)})
+            DropdownMenuItem(text={Text("Refresh")},enabled=book.isNotEmpty(),onClick={showActions=false;task{load(c,book)}})
+            DropdownMenuItem(text={Text("Import vCard")},enabled=book.isNotEmpty()&&pendingImport==null&&pendingBatch==null,onClick={showActions=false;importBook=book;choosingImport=true;try{importLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}})
+            DropdownMenuItem(text={Text("Import multiple vCards")},enabled=book.isNotEmpty()&&pendingImport==null&&pendingBatch==null,onClick={showActions=false;importBook=book;choosingImport=true;try{bulkLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}})
+            DropdownMenuItem(text={Text("Export address book")},enabled=book.isNotEmpty()&&pendingExport==null,onClick={showActions=false;task{
+               val fresh=withContext(Dispatchers.IO){c.list(book)}
+               pendingExport=withContext(Dispatchers.Default){BookExport.encode(fresh)}
+               exportCount=fresh.size;exportConfirm=true
+            }})
+            HorizontalDivider()
+            DropdownMenuItem(text={Text("Sign out")},onClick={showActions=false;pendingImport=null;pendingBatch=null;shareFields=null;mode="any";sort="name";pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();entries=emptyList();book="";filter="all";query="";user="";message=""})
+         }
       }
-      OutlinedButton(enabled=!busy&&book.isNotEmpty()&&pendingExport==null,onClick={task{
-          val fresh=withContext(Dispatchers.IO){c.list(book)}
-          pendingExport=withContext(Dispatchers.Default){BookExport.encode(fresh)}
-          exportCount=fresh.size;exportConfirm=true
-      }}){Text("Export address book")}
+   }
+   if(books.isEmpty()){
+      ElevatedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp)){Column(Modifier.padding(20.dp)){Text("No address books",style=MaterialTheme.typography.titleLarge);Text("Create one to begin.");Button(enabled=!busy,onClick={newBook=true}){Text("New address book")}}}
+   }else {
+      OutlinedTextField(query,{query=it},label={Text("Search directory")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy,shape=RoundedCornerShape(24.dp))
       Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+         (listOf("all" to "All contacts","favorites" to "Favorites","archive" to "Archived","groups" to "Groups")+groups.map{("g:"+it.href) to it.name}).forEach{(id,label)->
+            FilterChip(selected=filter==id,onClick={filter=id;mode="any"},label={Text(label,maxLines=1)},enabled=!busy)
+         }
+      }
+      Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
          var showModes by remember{mutableStateOf(false)}
          val modes=listOf("any" to "All entries","phone" to "With phone","email" to "With email","duplicates" to "Possible duplicates ($duplicateCount)")
          Box{OutlinedButton(enabled=!busy&&filter!="groups",onClick={showModes=true}){Text(modes.first{it.first==mode}.second)};DropdownMenu(expanded=showModes,onDismissRequest={showModes=false}){modes.forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={mode=id;showModes=false})}}}
          var showSort by remember{mutableStateOf(false)}
          val sorts=listOf("name" to "Name A–Z","reverse" to "Name Z–A","org" to "Organization")
          Box{OutlinedButton(enabled=!busy,onClick={showSort=true}){Text(sorts.first{it.first==sort}.second)};DropdownMenu(expanded=showSort,onDismissRequest={showSort=false}){sorts.forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={sort=id;showSort=false})}}}
-         OutlinedButton(enabled=!busy&&!choosingImport&&pendingImport==null&&book.isNotEmpty(),onClick={importBook=book;choosingImport=true;try{importLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}}){Text("Import vCard")}
       }
-      OutlinedButton(enabled=!busy&&!choosingImport&&pendingImport==null&&pendingBatch==null&&book.isNotEmpty(),onClick={importBook=book;choosingImport=true;try{bulkLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}}){Text("Import multiple vCards")}
+      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+         Column(Modifier.weight(1f)){
+            Text(if(filter=="groups")"Groups" else "Directory",style=MaterialTheme.typography.titleLarge)
+            Text("${shown.size} entries",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+         }
+         Button(enabled=!busy,onClick={filter="all";mode="any";old=null;draft=Card()}){Text("+ New contact")}
+      }
       if(mode=="duplicates"&&filter!="groups")Text("Possible matches only; no automatic merge.",style=MaterialTheme.typography.bodySmall)
-      OutlinedTextField(query,{query=it},label={Text("Search directory")},singleLine=true,modifier=Modifier.fillMaxWidth())
-      Text("${shown.size} entries")
-      LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){items(shown,key={it.href}){item->OutlinedButton(enabled=!busy,onClick={old=item;draft=item},modifier=Modifier.fillMaxWidth()){Column(Modifier.weight(1f)){Text(item.name+(if(item.favorite&&!item.group)" ★" else ""));Text(if(item.group)"${item.members.size} members" else item.email.firstOrNull()?:item.phone.firstOrNull()?:item.org)}}}}
+      if(shown.isEmpty())Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("No matching entries",color=MaterialTheme.colorScheme.onSurfaceVariant)}
+      else LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp),contentPadding=PaddingValues(bottom=8.dp)){
+         items(shown,key={it.href}){item->
+            ElevatedCard(onClick={old=item;draft=item},enabled=!busy,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)){
+               Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                  ContactAvatar(item.name,Modifier.size(48.dp))
+                  Column(Modifier.weight(1f)){
+                     Text(item.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                     Text(if(item.group)"${item.members.size} members" else item.email.firstOrNull()?:item.phone.firstOrNull()?:item.org.ifBlank{"Contact"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                  }
+                  if(item.favorite&&!item.group)Text("★",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge)
+               }
+            }
+         }
+      }
    }
    if(newBook)AlertDialog(onDismissRequest={if(!busy)newBook=false},title={Text("Create address book")},text={OutlinedTextField(bookName,{bookName=it},label={Text("Name")})},confirmButton={Button(enabled=!busy&&bookName.isNotBlank(),onClick={task{val b=withContext(Dispatchers.IO){c.createBook(bookName)};books=withContext(Dispatchers.IO){c.books()};newBook=false;bookName="";filter="all";load(c,b)}}){Text("Create")}},dismissButton={TextButton(onClick={newBook=false},enabled=!busy){Text("Cancel")}})
  }
@@ -223,5 +285,11 @@ class MainActivity:ComponentActivity(){
  Box{
     OutlinedButton(enabled=enabled,onClick={expanded=true}){Text(value.ifEmpty{"Other"})}
     DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){options.forEach{option->DropdownMenuItem(text={Text(option.ifEmpty{"Other"})},onClick={expanded=false;onSelect(option)})}}
+ }
+}
+
+@Composable private fun ContactAvatar(name:String,modifier:Modifier=Modifier){
+ Surface(modifier,shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer){
+   Box(contentAlignment=Alignment.Center){Text(name.trim().split(Regex("\\s+")).take(2).joinToString(""){it.take(1).uppercase()}.ifBlank{"?"},style=MaterialTheme.typography.titleMedium)}
  }
 }
