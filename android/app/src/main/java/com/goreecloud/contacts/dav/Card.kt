@@ -1,7 +1,7 @@
 package com.goreecloud.contacts.dav
 
 import java.util.UUID
-data class Card(val uid:String="", val name:String="", val email:List<String> = emptyList(), val phone:List<String> = emptyList(), val org:String="", val note:String="", val group:Boolean=false, val members:List<String> = emptyList(), val raw:String="", val href:String="", val etag:String="",val nickname:String="",val title:String="",val websites:List<String> = emptyList(),val birthday:String="",val anniversary:String="",val favorite:Boolean=false,val archived:Boolean=false,val addresses:List<PostalAddress> = emptyList(),val relationships:List<Relationship> = emptyList(),val unsupportedAddresses:Int=0,val unsupportedRelationships:Int=0,val photoEdit:String?=null,val phoneEdits:List<LabeledValue>?=null,val emailEdits:List<LabeledValue>?=null)
+data class Card(val uid:String="", val name:String="", val email:List<String> = emptyList(), val phone:List<String> = emptyList(), val org:String="", val note:String="", val group:Boolean=false, val members:List<String> = emptyList(), val raw:String="", val href:String="", val etag:String="",val nickname:String="",val title:String="",val websites:List<String> = emptyList(),val birthday:String="",val anniversary:String="",val favorite:Boolean=false,val archived:Boolean=false,val addresses:List<PostalAddress> = emptyList(),val relationships:List<Relationship> = emptyList(),val unsupportedAddresses:Int=0,val unsupportedRelationships:Int=0,val photoEdit:String?=null,val phoneEdits:List<LabeledValue>?=null,val emailEdits:List<LabeledValue>?=null,val nameEdit:NameParts?=null)
 object Cards {
     fun lines(raw:String)=raw.replace(Regex("\\r?\\n[ \\t]"),"").split(Regex("\\r?\\n")).filter { it.isNotEmpty() }
     fun key(s:String)=s.substringBefore(':').substringBefore(';').substringAfterLast('.').uppercase()
@@ -79,8 +79,10 @@ object Cards {
             if(edits!=null){changed.add(k);typed.addAll(LabeledValues.encode(old?.raw.orEmpty(),k,edits,old?.let{values(it.raw,"VERSION").firstOrNull()}?:"3.0"))}
         }
         val details=if(data.group)DetailChanges() else Details.changes(data,old?.raw.orEmpty(),old?.let{values(it.raw,"VERSION").firstOrNull()}?:"3.0")
-        val l=if(old!=null)lines(old.raw).filter{key(it)!="END"&&key(it)!in changed&&details.keep(it)}.toMutableList() else mutableListOf("BEGIN:VCARD","VERSION:3.0","UID:"+UUID.randomUUID(),"N:"+escape(data.name.trim())+";;;;")
+        val structured=if(!data.group&&data.nameEdit!=null){changed.add("N");StructuredName.encode(old?.raw.orEmpty(),data.nameEdit)}else null
+        val l=if(old!=null)lines(old.raw).filter{key(it)!="END"&&key(it)!in changed&&details.keep(it)}.toMutableList() else mutableListOf("BEGIN:VCARD","VERSION:3.0","UID:"+UUID.randomUUID(),"N:"+escape(data.name.trim())+";;;;").also{if(structured!=null)it.removeAt(it.lastIndex)}
         require(l.any{key(it)=="BEGIN"}&&l.any{key(it)=="VERSION"}){"Unsupported vCard."}
+        if(structured!=null)l.add(structured)
         if("FN" in changed)l.add("FN:"+escape(data.name.trim()))
         if(data.group){
             if(old==null)l.add("X-ADDRESSBOOKSERVER-KIND:group")

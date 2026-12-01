@@ -131,11 +131,15 @@ try{
  await selectDetail('Phone type','CELL');await click('Add phone number');await input('Phone numbers 2','5550102');
  await js('(()=>{const labels=[...document.querySelectorAll("label")].filter(e=>e.textContent.startsWith("Phone type"));const e=labels[1].querySelector("select");e.value="WORK";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
  await selectDetail('Email type','WORK');
+ await js('document.querySelector(".name-details summary").click()');
+ await input('First name','Élodie');await input('Last name','Example');
+ await toggle('Preferred email');
+
 
  await click('Add relationship');await selectDetail('Relationship type','parent');await input('Related person','Fixture Parent');
  await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
  const detailCard=()=>[...cards.values()].find(v=>v.raw.includes('UID:fixture-import')).raw;
- assert.match(detailCard(),/TEL;TYPE=CELL:/);assert.match(detailCard(),/TEL;TYPE=WORK:5550102/);assert.match(detailCard(),/EMAIL;TYPE=WORK:fixture@example.invalid/);
+ assert.match(detailCard(),/TEL;TYPE=CELL:/);assert.match(detailCard(),/TEL;TYPE=WORK:5550102/);assert.match(detailCard(),/EMAIL;TYPE=WORK,PREF:fixture@example.invalid/);assert.match(detailCard(),/N:Example;Élodie;;;/);
  assert.match(detailCard(),/ADR;TYPE=HOME:;;123 Main\\; Unit 4;Fixture Town;;12345;US/);assert.match(detailCard(),/X-GOREECLOUD-RELATED;TYPE=parent:Fixture Parent/);
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));await input('City / locality','Updated Town');await click('Remove relationship');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
  assert.match(detailCard(),/Updated Town/);assert.doesNotMatch(detailCard(),/X-GOREECLOUD-RELATED/);assert.match(detailCard(),/X-GOREECLOUD-FAVORITE:TRUE/);assert.match(detailCard(),/NOTE:private fixture/);
@@ -175,7 +179,7 @@ try{
  failUid='bulk-failure';await chooseBulk();await click('Confirm bulk import');await wait(has('1 confirmed added, 0 existing UID skipped, 1 unconfirmed, 1 not attempted'));failUid=null;
  assert.equal(cards.size,5);assert.ok([...cards.values()].some(v=>v.raw.includes('UID:bulk-first')));assert.ok(![...cards.values()].some(v=>v.raw.includes('UID:bulk-last')));
  await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);assert.equal(await js('document.documentElement.dataset.gcTheme'),'auto');
- console.log('PASS Chromium: branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, labeled phone/email edits, address and relationship add/edit/remove, photo picker/preview/cancel/save/avatar/remove, settings/theme/photo/detail preferences, selected-field sharing, bulk import/cancel/skip/partial failure, sign-out and empty storage.');
+ console.log('PASS Chromium: branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, structured names and preferred/labeled phone/email edits, address and relationship add/edit/remove, photo picker/preview/cancel/save/avatar/remove, settings/theme/photo/detail preferences, selected-field sharing, bulk import/cancel/skip/partial failure, sign-out and empty storage.');
 }finally{
  if(socket)socket.close();if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}
  await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});

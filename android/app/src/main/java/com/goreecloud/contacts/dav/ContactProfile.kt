@@ -109,6 +109,7 @@ import androidx.compose.ui.unit.dp
                     LabeledValues.rows(card,"TEL").filter{it.value.isNotBlank()}.forEach{row->
                         val value=row.value
                         ProfileValue(if(row.editable&&row.type.isNotEmpty())LabeledValues.label(row.type)+" phone" else "Phone",value)
+                        if(row.preferred)Text("Preferred",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
                         val valid=ContactPresentation.dialNumber(value)!=null
                         if(valid)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             OutlinedButton(onClick={onAction("call",value)},enabled=!busy){Text("Call")}
@@ -118,6 +119,7 @@ import androidx.compose.ui.unit.dp
                     LabeledValues.rows(card,"EMAIL").filter{it.value.isNotBlank()}.forEach{row->
                         val value=row.value
                         ProfileValue(if(row.editable&&row.type.isNotEmpty())LabeledValues.label(row.type)+" email" else "Email",value)
+                        if(row.preferred)Text("Preferred",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
                         if(ContactPresentation.emailAddress(value)!=null)OutlinedButton(onClick={onAction("email",value)},enabled=!busy){Text("Compose email")}
                     }
                     if(card.phone.any{ContactPresentation.dialNumber(it)!=null}||card.email.any{ContactPresentation.emailAddress(it)!=null})Text("Opens a chosen device app. Nothing is sent automatically.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
