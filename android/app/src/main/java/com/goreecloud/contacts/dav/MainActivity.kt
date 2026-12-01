@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,7 +58,12 @@ class MainActivity:ComponentActivity(){
     enableEdgeToEdge()
     val prefs=getSharedPreferences(CapturePrivacy.PREFERENCES,Context.MODE_PRIVATE)
     val initialBlock=try{prefs.getBoolean(CapturePrivacy.BLOCK_CAPTURE,CapturePrivacy.DEFAULT_BLOCK_CAPTURE)}catch(_:ClassCastException){true}
-    setContent{GoreeCloudExpressiveTheme(accent=GoreeAccent.Lagoon){
+    val uiPrefs=getSharedPreferences("contacts_ui",Context.MODE_PRIVATE)
+    val initial=try{ContactSettings(ContactSettings.theme(uiPrefs.getString("theme","system")?:"system"),ContactSettings.sort(uiPrefs.getString("sort","name")?:"name"),uiPrefs.getBoolean("show_photos",true),uiPrefs.getBoolean("show_secondary",true))}catch(_:ClassCastException){ContactSettings()}
+    setContent{
+       var settings by remember{mutableStateOf(initial)}
+       GoreeCloudExpressiveTheme(accent=GoreeAccent.Lagoon,darkTheme=ContactSettings.dark(settings.theme,isSystemInDarkTheme())){
+       ContactPreferences.Provide(settings){
        val light=MaterialTheme.colorScheme.background.luminance()>0.5f
        SideEffect{
            WindowCompat.getInsetsController(window,window.decorView).apply{
@@ -65,15 +71,18 @@ class MainActivity:ComponentActivity(){
                isAppearanceLightNavigationBars=light
            }
        }
-       Contacts(initialBlock=initialBlock,onCaptureProtection=::setCaptureProtection,onPreferenceChanged={block->
+       Contacts(settings=settings,onSettings={next->
+           settings=next
+           uiPrefs.edit().putString("theme",next.theme).putString("sort",next.sort).putBoolean("show_photos",next.showPhotos).putBoolean("show_secondary",next.showSecondary).apply()
+       },initialBlock=initialBlock,onCaptureProtection=::setCaptureProtection,onPreferenceChanged={block->
            prefs.edit().putBoolean(CapturePrivacy.BLOCK_CAPTURE,block).apply()
        })
-    }}
+    }}}
  }
 }
-@Composable private fun Contacts(initialBlock:Boolean,onCaptureProtection:(Boolean)->Unit,onPreferenceChanged:(Boolean)->Unit){
+@Composable private fun Contacts(settings:ContactSettings,onSettings:(ContactSettings)->Unit,initialBlock:Boolean,onCaptureProtection:(Boolean)->Unit,onPreferenceChanged:(Boolean)->Unit){
  var blockCapture by remember{mutableStateOf(initialBlock)}
- var privacyOpen by remember{mutableStateOf(false)}
+ var settingsOpen by remember{mutableStateOf(false)}
  var client by remember{mutableStateOf<Dav?>(null)}
  SideEffect{onCaptureProtection(CapturePrivacy.shouldSecure(client!=null,blockCapture))}
  val captureDialogProperties=androidx.compose.ui.window.DialogProperties(
@@ -83,7 +92,7 @@ class MainActivity:ComponentActivity(){
  var books by remember{mutableStateOf(emptyList<Book>())};var book by remember{mutableStateOf("")}
  var directoryLoaded by remember{mutableStateOf(false)}
  var entries by remember{mutableStateOf(emptyList<Card>())};var query by remember{mutableStateOf("")};var filter by remember{mutableStateOf("all")}
- var mode by remember{mutableStateOf("any")};var sort by remember{mutableStateOf("name")}
+ var mode by remember{mutableStateOf("any")};var sort by remember{mutableStateOf(settings.sort)}
  var pendingBatch by remember{mutableStateOf<Triple<String,List<Card>,BatchPlan>?>(null)}
  var shareFields by remember{mutableStateOf<ShareFields?>(null)}
  var shareExport by remember{mutableStateOf(false)}
@@ -143,7 +152,7 @@ class MainActivity:ComponentActivity(){
     val current=draft?:return
     if(current!=(old?:Card(group=current.group)))discardEdit=true else draft=null
  }
- BackHandler(enabled=draft!=null||old!=null){if(!busy){if(draft!=null)cancelEdit() else old=null}}
+ BackHandler(enabled=settingsOpen||draft!=null||old!=null){if(!busy){if(settingsOpen)settingsOpen=false else if(draft!=null)cancelEdit() else old=null}}
  fun launchContactAction(action:String,value:String){
     val target=when(action){"call","sms"->ContactPresentation.dialNumber(value);"email"->ContactPresentation.emailAddress(value);else->null}
     if(target==null){message="Unsupported contact address.";return}
@@ -156,16 +165,32 @@ class MainActivity:ComponentActivity(){
     catch(_:Exception){message="No compatible app is available."}
  }
 
+ fun signOut(){onCaptureProtection(true);settingsOpen=false;pendingImport=null;pendingBatch=null;shareFields=null;mode="any";sort=settings.sort;pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();directoryLoaded=false;entries=emptyList();book="";filter="all";query="";user="";message=""}
+ fun chooseImport(bulk:Boolean){
+    if(book.isEmpty()||busy||choosingImport||pendingImport!=null||pendingBatch!=null)return
+    importBook=book;choosingImport=true
+    try{
+        val types=arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream")
+        if(bulk)bulkLauncher.launch(types)else importLauncher.launch(types)
+    }catch(_:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}
+ }
+ fun prepareExport(dav:Dav){if(book.isNotEmpty()&&pendingExport==null)task{
+    val fresh=withContext(Dispatchers.IO){dav.list(book)}
+    pendingExport=withContext(Dispatchers.Default){BookExport.encode(fresh)}
+    exportCount=fresh.size;exportConfirm=true
+ }}
+
 
  Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
  Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
- if(client==null||old==null&&draft==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+ if(client==null||!settingsOpen&&old==null&&draft==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
    Image(painterResource(R.drawable.contacts_icon),contentDescription=null,modifier=Modifier.size(if(client==null)52.dp else 38.dp))
    Column(Modifier.weight(1f)){
       Text("GOREECLOUD",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
       Text("Contacts",style=if(client==null)MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall)
       if(client==null)Text("Private address books · Radicale",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
+   if(client!=null)IconButton(enabled=!busy&&!choosingImport,onClick={settingsOpen=true}){GcGlyph(R.drawable.gc_settings,"Settings")}
  }
 
  if(message.isNotEmpty())Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth()){Text(message,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)}
@@ -182,6 +207,14 @@ class MainActivity:ComponentActivity(){
    Button(enabled=!busy&&user.isNotBlank()&&password.isNotBlank(),onClick={val u=user;val p=password;password="";task{val dav=Dav(u,p);val b=withContext(Dispatchers.IO){dav.books()};books=b;client=dav;load(dav,b.firstOrNull()?.href.orEmpty())}} ,modifier=Modifier.fillMaxWidth()){Text("Connect")}
    }
    }
+ }else if(settingsOpen){
+    SettingsScreen(settings=settings,onSettings={next->if(next.sort!=settings.sort)sort=next.sort;onSettings(next)},blockCapture=blockCapture,onCapture={block->
+       onCaptureProtection(CapturePrivacy.shouldSecure(client!=null,block));blockCapture=block;onPreferenceChanged(block)
+    },username=user,bookName=books.find{it.href==book}?.name.orEmpty(),bookAvailable=book.isNotEmpty()&&!choosingImport,busy=busy,
+    onBack={settingsOpen=false},onRefresh={task{
+       val fresh=withContext(Dispatchers.IO){c.books()};books=fresh;val target=fresh.firstOrNull{it.href==book}?.href?:fresh.firstOrNull()?.href.orEmpty();load(c,target)
+    }},onCreateBook={settingsOpen=false;newBook=true},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},
+    onDuplicates={filter="all";mode="duplicates";query="";settingsOpen=false},onSignOut={signOut()})
  }else if(draft!=null){
    val data=draft!!
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -323,8 +356,8 @@ class MainActivity:ComponentActivity(){
                exportCount=fresh.size;exportConfirm=true
             }})
             HorizontalDivider()
-            DropdownMenuItem(text={Text("Privacy settings")},leadingIcon={GcGlyph(R.drawable.gc_shield,null)},onClick={showActions=false;privacyOpen=true})
-            DropdownMenuItem(text={Text("Sign out")},leadingIcon={GcGlyph(R.drawable.gc_arrow_left,null)},onClick={onCaptureProtection(true);privacyOpen=false;showActions=false;pendingImport=null;pendingBatch=null;shareFields=null;mode="any";sort="name";pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();directoryLoaded=false;entries=emptyList();book="";filter="all";query="";user="";message=""})
+            DropdownMenuItem(text={Text("Privacy settings")},leadingIcon={GcGlyph(R.drawable.gc_shield,null)},onClick={showActions=false;settingsOpen=true})
+            DropdownMenuItem(text={Text("Sign out")},leadingIcon={GcGlyph(R.drawable.gc_arrow_left,null)},onClick={showActions=false;signOut()})
          }
       }
    }
@@ -335,7 +368,7 @@ class MainActivity:ComponentActivity(){
       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
          Column(Modifier.weight(1f)){
             Text(when(filter){"groups"->"Groups";"favorites"->"Favorites";"archive"->"Archived";"all"->"All contacts";else->groups.find{"g:"+it.href==filter}?.name?:"Group members"},style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Text(if(!directoryLoaded)if(busy)"Loading…" else "Not loaded" else "${shown.size} "+if(filter=="groups")"groups" else "contacts",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if(!directoryLoaded)if(busy)"Loading…" else "Not loaded" else "${shown.size} "+if(filter=="groups")if(shown.size==1)"group" else "groups" else if(shown.size==1)"contact" else "contacts",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
          }
          if(filter.startsWith("g:"))TextButton(onClick={filter="groups";mode="any";query=""},enabled=!busy){Text("Groups")}
          var showOptions by remember{mutableStateOf(false)}
@@ -395,27 +428,7 @@ class MainActivity:ComponentActivity(){
  if(discardEdit&&draft!=null){
     AlertDialog(properties=captureDialogProperties,onDismissRequest={discardEdit=false},title={Text("Discard changes?")},text={Text("Unsaved changes will be lost.")},confirmButton={TextButton(onClick={discardEdit=false;draft=null}){Text("Discard")}},dismissButton={TextButton(onClick={discardEdit=false}){Text("Keep editing")}})
  }
- if(privacyOpen&&c!=null){
-    AlertDialog(properties=captureDialogProperties,onDismissRequest={privacyOpen=false},title={Text("GoreeShield privacy")},text={
-       Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-          Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-             Column(Modifier.weight(1f)){
-                Text("Allow screenshots",style=MaterialTheme.typography.titleMedium)
-                Text(if(blockCapture)"Screen capture blocked" else "Screenshots and screen recordings allowed",style=MaterialTheme.typography.bodySmall)
-             }
-             Switch(checked=!blockCapture,onCheckedChange={allow->
-                val block=!allow
-                // Apply immediately, then update Compose and save only the boolean.
-                onCaptureProtection(CapturePrivacy.shouldSecure(client!=null,block))
-                blockCapture=block
-                onPreferenceChanged(block)
-             },modifier=Modifier.semantics{contentDescription="Allow screenshots"})
-          }
-          Text("When allowed, captures may contain private contact details. Android or device policies can still restrict capture.",style=MaterialTheme.typography.bodySmall)
-          Text("Sign-in is always protected. Your preference is saved on this device only.",style=MaterialTheme.typography.bodySmall)
-       }
-    },confirmButton={TextButton(onClick={privacyOpen=false}){Text("Done")}})
- }
+
  if(pendingBatch!=null&&c!=null){
     val (target,items,plan)=pendingBatch!!
     AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)pendingBatch=null},title={Text("Import contacts?")},text={Column(Modifier.verticalScroll(rememberScrollState())){

@@ -78,3 +78,8 @@
 - Unit coverage for bounded PHOTO property parsing, v3 encoding, v4 replacement/import rejection, untouched preservation, replacement, removal, import and selective export. Both clients accept only recognized bounded encoded PHOTO exceptions to the legacy encoding rejection.
 - Native picker/bitmap decoder behavior and authenticated physical device UI still require acceptance. Web photo rendering/editing is not implemented.
 - Isolated Radicale 3.9.2 passed v3 embedded PNG storage/readback/removal and stale 412. vCard 4.0 data-URI PHOTO is truncated at the comma by vobject; confirmed via its isolated serialize/parse round trip. Therefore v4 photo replacement and photo-bearing imports are rejected on both applicable clients; no silent conversion or unsupported server workaround.
+
+## Native Settings
+- Visible gear in the signed-in directory header; legacy privacy menu opens the same Settings screen. Theme/default sort/photo/list detail choices are private local preferences; account, book and contact data are not persisted. Sign-in capture policy remains authoritative.
+- Account refresh/create, duplicate review, single/bulk import and address-book export invoke existing CardDAV flows and confirmation gates; explicit sign-out confirmation. Settings options do not claim unsupported sync or backup capabilities.
+- Local unit tests and debug build passed. Physical Settings screen and preference persistence acceptance pending.
