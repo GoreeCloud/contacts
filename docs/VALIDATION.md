@@ -12,3 +12,10 @@
 - Initial debug APK (be27be9) installed on the connected OnePlus N200 (DE2117), package com.goreecloud.contacts.dav. Cold launch succeeded; accessibility tree contained product name, Username, Password and Connect. No credentials entered and no production contact access.
 - Export feature branch: five web tests, React build, gateway unit scope test, five Android tests and debug APK assembly passed locally. Actual headless Chromium smoke passed sign-in against synthetic fixture, create/edit, group membership/filter, cancelled and accepted fresh vCard download, stale deletion rejection, confirmed deletion, sign-out and empty browser storage. The browser fixture is not a live Radicale or production gateway test.
 - Full vCard export retains returned raw fields and group records, normalizes line endings, rejects incomplete/multi-card resources and duplicate paths. No full backup/restore claim. Import and Android document chooser end-to-end acceptance remain outstanding.
+
+## Directory and import development checkpoint — 2026-11-30 CST
+
+- Export PR #2 merged at 55c7ce7 after required web and Android checks passed. Chromium cleanup race fixed with bounded retry.
+- Local feature checks: ten web unit tests, ten Android unit tests, React build, debug assembly, five gateway tests (unchanged), and real Chromium synthetic acceptance. Added import cancellation, explicit import, raw note preservation, duplicate UID refusal, accent/phone search, exclusion of private notes and possible-duplicate filtering.
+- Import does not overwrite a contact, uses a fresh UID preflight plus deterministic SHA-256 resource name and If-None-Match. Server-side UID conflict behavior remains to be qualified against the isolated test instance. No bulk restore claim, no automatic merge or device contact access. Input is a single plain UTF-8 individual vCard with UID and FN; encoded legacy fields, groups, multi-card files and oversized files fail closed.
+- Android native picker and authenticated production acceptance remain outstanding; physical OnePlus unavailable at this checkpoint. No production data changed.
