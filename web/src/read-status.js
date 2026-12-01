@@ -1,0 +1,25 @@
+// Session-only metadata; no contact content, persistence, or credentials.
+export const initialRead=()=>({book:"",phase:"idle",lastSuccess:null});
+export function startRead(previous,book){
+ return book?{book,phase:"reading",lastSuccess:previous.book===book?previous.lastSuccess:null}:initialRead();
+}
+export function finishRead(previous,now){
+ return previous.phase==="reading"?{...previous,phase:"ready",lastSuccess:now}:previous;
+}
+export function failRead(previous){
+ return previous.phase==="reading"?{...previous,phase:"failed"}:previous;
+}
+export function readLabel(status){
+ const stamp=status.lastSuccess===null?null:new Date(status.lastSuccess).toLocaleString();
+ switch(status.phase){
+ case "reading":return "Reading address book…";
+ case "ready":return "Last successful read: "+stamp;
+ case "failed":return "Read failed · "+(stamp?"last successful read: "+stamp:"no successful read this session");
+ default:return "No address book selected";
+ }
+}
+
+export const AUTO_INTERVAL_MS=60_000;
+export function autoDue(status,now){
+ return status.phase==="ready"&&status.lastSuccess!==null&&now>=status.lastSuccess&&now-status.lastSuccess>=AUTO_INTERVAL_MS;
+}

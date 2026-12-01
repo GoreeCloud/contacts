@@ -32,3 +32,15 @@ export function directory(cards,{query="",scope="all",sort="name",mode="any"}={}
     return name;
   });
 }
+
+// Index only the displayed results, without modifying or reordering cards.
+export function sectionLabel(name){
+ const first=Array.from(normalized(name))[0];
+ return first&&/\p{L}/u.test(first)?first.toUpperCase():"#";
+}
+export function sectionStarts(cards,sort="name"){
+ if(sort==="org")return [];
+ const starts=new Map();
+ cards.forEach((card,index)=>{const label=sectionLabel(card.name);if(!starts.has(label))starts.set(label,index);});
+ return [...starts];
+}

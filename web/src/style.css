@@ -73,3 +73,7 @@ legend{font-weight:650;padding:0 var(--gc-space-2)}
 .label-actions button{flex:none}
 
 .name-details{margin-block:12px;padding:12px;border:1px solid var(--gc-outline-variant);border-radius:12px}.name-details summary{cursor:pointer;font-weight:600}
+
+/* Optional density; retain readable text and a 48px minimum target. */
+.compact-directory .entry{min-height:48px;padding:6px 12px;gap:var(--gc-space-2)}
+.compact-directory .entry .avatar{width:36px;height:36px;font-size:1rem}

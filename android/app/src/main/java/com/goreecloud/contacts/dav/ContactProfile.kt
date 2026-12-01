@@ -46,9 +46,10 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable internal fun ContactListRow(card:Card,enabled:Boolean,onClick:()->Unit){
+    val compact=ContactPreferences.current.compactDirectory
     Surface(shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().padding(vertical=2.dp).clickable(enabled=enabled,onClick=onClick),color=MaterialTheme.colorScheme.surface){
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            DirectoryAvatar(card)
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=if(compact)4.dp else 10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(compact)8.dp else 12.dp)){
+            DirectoryAvatar(card,Modifier.size(if(compact)36.dp else 44.dp))
             Column(Modifier.weight(1f)){
                 Text(card.name.ifBlank{"Unnamed contact"},style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(ContactPreferences.current.showSecondary)Text(ContactPresentation.primaryLine(card),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -59,7 +60,7 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun ContactProfile(card:Card,groups:List<Card>,contacts:List<Card>,busy:Boolean,onBack:()->Unit,onEdit:()->Unit,onShare:()->Unit,onDelete:()->Unit,onRestore:()->Unit,onFavorite:()->Unit,onArchive:()->Unit,onMember:(Card)->Unit,onGroup:(Card)->Unit,onAction:(String,String)->Unit,canShare:Boolean){
+@Composable internal fun ContactProfile(card:Card,groups:List<Card>,contacts:List<Card>,busy:Boolean,onBack:()->Unit,onEdit:()->Unit,onShare:()->Unit,onDelete:()->Unit,onCopy:()->Unit,onCombine:()->Unit,onRestore:()->Unit,onFavorite:()->Unit,onArchive:()->Unit,onMember:(Card)->Unit,onGroup:(Card)->Unit,onAction:(String,String)->Unit,canShare:Boolean){
     var more by remember(card.href){mutableStateOf(false)}
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -72,6 +73,10 @@ import androidx.compose.ui.unit.dp
                     if(!card.group&&!card.trashed){
                         DropdownMenuItem(text={Text(if(card.favorite)"Remove from favorites" else "Add to favorites")},onClick={more=false;onFavorite()})
                         DropdownMenuItem(text={Text(if(card.archived)"Restore contact" else "Archive contact")},onClick={more=false;onArchive()})
+                        if(ContactTransfer.eligible(card)){
+                            DropdownMenuItem(text={Text("Duplicate contact fields")},onClick={more=false;onCopy()})
+                            DropdownMenuItem(text={Text("Combine contact methods")},onClick={more=false;onCombine()})
+                        }
                         DropdownMenuItem(text={Text("Share selected fields")},enabled=canShare,onClick={more=false;onShare()})
                     }
                     if(card.trashed)DropdownMenuItem(text={Text("Restore from Trash")},onClick={more=false;onRestore()})
