@@ -1,3 +1,4 @@
+import {photoChange} from "./photo.js";
 import {parseDetails,detailChanges,keepDetail} from "./details.js";
 export const unfold = s => s.replace(/\r?\n[ \t]/g,"").split(/\r?\n/).filter(Boolean);
 export const esc = s => String(s).replace(/\\/g,"\\\\").replace(/\r\n|\r|\n/g,"\\n").replace(/;/g,"\\;").replace(/,/g,"\\,");
@@ -52,6 +53,8 @@ export function makeCard(data, old) {
   if(old&&data.group&&JSON.stringify(data.members)===JSON.stringify(old.members)){changed.delete("MEMBER");changed.delete("X-ADDRESSBOOKSERVER-MEMBER");}
   const extras=data.group?{changed:[],added:[]}:profileChanges(data,old,old?values(old.raw,"VERSION")[0]:"3.0");
   for(const k of extras.changed)changed.add(k);
+  const photo=data.group?{changed:false,line:null}:photoChange(data.photoEdit,old?values(old.raw,"VERSION")[0]:"3.0");
+  if(photo.changed)changed.add("PHOTO");
   if(!old)changed.add("N");
   const details=data.group?{remove:new Map(),add:[]}:detailChanges(data,old?.raw,old?values(old.raw,"VERSION")[0]:"3.0");
   const lines=old?unfold(old.raw).filter(l=>key(l)!=="END"&&!changed.has(key(l))&&keepDetail(l,details.remove)):["BEGIN:VCARD","VERSION:3.0","UID:"+esc(uid)];
@@ -59,5 +62,5 @@ export function makeCard(data, old) {
   if(changed.has("FN"))lines.push("FN:"+esc(name));if(!old)lines.push("N:"+esc(name)+";;;;");
   if(data.group){if(!old)lines.push("X-ADDRESSBOOKSERVER-KIND:group");const k=old&&values(old.raw,"KIND")[0]==="group"?"MEMBER":"X-ADDRESSBOOKSERVER-MEMBER";for(const member of changed.has("MEMBER")?new Set(data.members||[]):[]){if(!/^[A-Za-z0-9._@+-]{1,200}$/.test(member))throw Error("Unsupported member UID.");lines.push(k+":urn:uuid:"+member);}}
   else for(const [field,k] of Object.entries({email:"EMAIL",phone:"TEL",org:"ORG",note:"NOTE"})){if(!changed.has(k))continue;for(const v of Array.isArray(data[field])?data[field]:[data[field]])if(v?.trim())lines.push(k+":"+esc(v.trim()));}
-  return [...lines,...extras.added,...details.add,"END:VCARD"].map(fold).join("\r\n")+"\r\n";
+  return [...lines,...extras.added,...details.add,...(photo.line?[photo.line]:[]),"END:VCARD"].map(fold).join("\r\n")+"\r\n";
 }

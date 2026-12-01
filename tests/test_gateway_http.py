@@ -43,6 +43,8 @@ class HttpGateway(unittest.TestCase):
         self.assertEqual(status,207)
         self.assertEqual(body,b"<fixture/>")
         self.assertEqual(headers["Cache-Control"],"no-store")
+        self.assertIn("img-src 'self' blob:;",headers["Content-Security-Policy"])
+        self.assertNotIn("data:",headers["Content-Security-Policy"])
         self.assertNotIn("Set-Cookie",headers)
         self.factory.assert_called_once_with(HOST,timeout=25)
         self.upstream.request.assert_called_once_with("PROPFIND","/alice/",body=XML,headers={"Authorization":AUTH,"Content-Type":"application/xml","Depth":"1"})
