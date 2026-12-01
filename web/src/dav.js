@@ -1,4 +1,5 @@
 import {parse} from './cards.js';
+import {readCard,assertImportNew,importPath} from './import.js';
 const DAV='DAV:',CARD='urn:ietf:params:xml:ns:carddav';
 const prop=(node,ns,k)=>node.getElementsByTagNameNS(ns,k)[0];
 const escXml=s=>s.replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[x]));
@@ -11,5 +12,6 @@ export class Dav {
  async createBook(name){if(!name.trim()||name.length>120)throw Error("Enter an address book name.");const href=this.root+crypto.randomUUID()+"/";await this.req("MKCOL",href,'<d:mkcol xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:set><d:prop><d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>'+escXml(name)+'</d:displayname></d:prop></d:set></d:mkcol>',{"Content-Type":"application/xml; charset=utf-8"});return href;}
  async list(book){return (await this.xml("REPORT",book,'<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><c:address-data/></d:prop><c:filter/></c:addressbook-query>',"1")).map(x=>{const raw=prop(x.p,CARD,"address-data")?.textContent,etag=prop(x.p,DAV,"getetag")?.textContent;if(!raw||!etag||!x.href.startsWith(book)||!x.href.endsWith(".vcf"))throw Error("Incomplete or out-of-book contact response.");return {...parse(raw),href:x.href,etag};});}
  async save(book,raw,old){const href=old?.href||book+crypto.randomUUID()+".vcf";if(!href.startsWith(book)||old&&!/^"[^"\r\n]+"$/.test(old.etag))throw Error("Missing safe revision.");await this.req("PUT",href,raw,{"Content-Type":"text/vcard; charset=utf-8",...(old?{"If-Match":old.etag}:{"If-None-Match":"*"})});}
+ async importCard(book,card){const validated=readCard(new TextEncoder().encode(card.raw));const fresh=await this.list(book);assertImportNew(validated,fresh);await this.req("PUT",await importPath(book,validated.uid),validated.raw,{"Content-Type":"text/vcard; charset=utf-8","If-None-Match":"*"});}
  async remove(book,old){if(!old.href.startsWith(book)||!/^"[^"\r\n]+"$/.test(old.etag))throw Error("Missing safe revision.");await this.req("DELETE",old.href,undefined,{"If-Match":old.etag});}
 }

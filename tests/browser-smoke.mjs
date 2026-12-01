@@ -77,8 +77,25 @@ try{
  assert.ok(file);const data=await fs.readFile(path.join(download,file),'utf8');assert.equal(data.match(/BEGIN:VCARD/g).length,2);assert.match(data,/Updated Contact/);assert.match(data,/X-ADDRESSBOOKSERVER-MEMBER/);
  await js('document.querySelector(".entry").click()');await wait(has('Edit contact'));
  const entry=[...cards].find(([,v])=>v.raw.includes('Updated Contact'));entry[1].tag='"external-change"';await click('Delete permanently');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,2);await click('Cancel');await click('Refresh');await wait(has('Updated Contact'));await js('document.querySelector(".entry").click()');await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);
+ // Select an actual UTF-8 vCard file using Chromium's file-input protocol.
+ const vcf=path.join(dir,'fixture-import.vcf');
+ await fs.writeFile(vcf,'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:fixture-import\r\nFN:Élodie Example\r\nN:Example;Élodie;;;\r\nEMAIL:fixture@example.invalid\r\nTEL;TYPE=HOME:+1 (205) 555-0100\r\nNOTE:private fixture\r\nEND:VCARD\r\n');
+ await cdp('DOM.enable');
+ async function chooseFile(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'input[type=file]'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[vcf]});await wait(has('Import contact?'));}
+ await chooseFile();await click('Cancel import');assert.equal(cards.size,1);
+ await chooseFile();await click('Import contact');await wait(has('Contact imported.'));assert.equal(cards.size,2);
+ assert.ok([...cards.values()].some(v=>v.raw.includes('NOTE:private fixture')));
+ await chooseFile();await click('Import contact');await wait(has('This vCard UID already exists'));assert.equal(cards.size,2);await click('Cancel import');
+ await input('Search directory','elodie');await wait(has('Élodie Example'));assert.equal(await js('document.querySelectorAll(".entry").length'),1);
+ await input('Search directory','2055550100');await wait(has('Élodie Example'));assert.equal(await js('document.querySelectorAll(".entry").length'),1);
+ await input('Search directory','private fixture');await wait(has('No matching entries.'));
+ await input('Search directory','');
+ await click('New contact');await input('Name','Zed Example');await input('Email addresses','FIXTURE@example.invalid');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
+ const selectMode=async value=>js('(()=>{const e=[...document.querySelectorAll("label")].find(x=>x.textContent.startsWith("Show")).querySelector("select");e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+ await selectMode('duplicates');await wait(has('Possible matches')+'||'+has('possible matches'));assert.equal(await js('document.querySelectorAll(".entry").length'),2);
+ await selectMode('phone');await wait('document.querySelectorAll(".entry").length===1');assert.ok(await js(has('Élodie Example')));
  await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);
- console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, sign-out and empty storage.');
+ console.log('PASS Chromium: login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale delete rejection, confirmed delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, sign-out and empty storage.');
 }finally{
  if(socket)socket.close();if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}
  await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});

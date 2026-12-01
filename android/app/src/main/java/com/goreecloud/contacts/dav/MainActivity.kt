@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,11 +31,15 @@ class MainActivity:ComponentActivity(){
  var user by remember{mutableStateOf("")};var password by remember{mutableStateOf("")}
  var books by remember{mutableStateOf(emptyList<Book>())};var book by remember{mutableStateOf("")}
  var entries by remember{mutableStateOf(emptyList<Card>())};var query by remember{mutableStateOf("")};var filter by remember{mutableStateOf("all")}
+ var mode by remember{mutableStateOf("any")};var sort by remember{mutableStateOf("name")}
+ var pendingImport by remember{mutableStateOf<Pair<String,Card>?>(null)}
+ var choosingImport by remember{mutableStateOf(false)}
+ var importBook by remember{mutableStateOf("")}
  var old by remember{mutableStateOf<Card?>(null)};var draft by remember{mutableStateOf<Card?>(null)}
  var bookName by remember{mutableStateOf("")};var newBook by remember{mutableStateOf(false)}
  var confirmDelete by remember{mutableStateOf(false)};var message by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
  val scope=rememberCoroutineScope()
- fun task(block:suspend ()->Unit){if(busy)return;busy=true;message="";scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){message=e.message?.takeIf{it.startsWith("CardDAV")||it.startsWith("Sign-in")||it.startsWith("Contact changed")||it.startsWith("Enter ")||it.startsWith("Unsupported")}?:"Request failed. Refresh before retrying."}finally{busy=false}}}
+ fun task(block:suspend ()->Unit){if(busy)return;busy=true;message="";scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){message=e.message?.takeIf{it.startsWith("CardDAV")||it.startsWith("Sign-in")||it.startsWith("Contact changed")||it.startsWith("Enter ")||it.startsWith("Unsupported")||it.startsWith("This vCard UID")}?:"Request failed. Refresh before retrying."}finally{busy=false}}}
  suspend fun load(c:Dav,b:String){entries=emptyList();book=b;if(b.isNotEmpty())entries=withContext(Dispatchers.IO){c.list(b)}}
  val context=LocalContext.current
  var pendingExport by remember{mutableStateOf<ByteArray?>(null)}
@@ -47,8 +52,18 @@ class MainActivity:ComponentActivity(){
       finally{bytes.fill(0)}
     }else{bytes?.fill(0)}
  }
+ val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+    choosingImport=false
+    val target=importBook;importBook=""
+    if(uri!=null&&client!=null&&target==book&&!busy)task{
+      val card=withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openInputStream(uri)).use{CardImport.parse(CardImport.readBounded(it))}}
+      pendingImport=target to card
+    }
+ }
  val contacts=entries.filter{!it.group};val groups=entries.filter{it.group}
- val shown=entries.filter{(when(filter){"all"->!it.group;"groups"->it.group;else->!it.group&&groups.find{g->g.uid==filter}?.members?.contains(it.uid)==true})&&listOf(it.name,it.org,it.email.joinToString(),it.phone.joinToString()).any{s->s.contains(query,true)}}.sortedBy{it.name.lowercase()}
+ val shown=remember(entries,query,filter,mode,sort){Directory.select(entries,query,filter,mode,sort)}
+ val duplicateCount=remember(entries){Directory.duplicates(entries).size}
+
  Surface(Modifier.fillMaxSize()){
  Column(Modifier.safeDrawingPadding().padding(16.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)){
  Text("GoreeCloud Contacts",style=MaterialTheme.typography.headlineMedium)
@@ -83,7 +98,7 @@ class MainActivity:ComponentActivity(){
    }
  }else{
    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-      OutlinedButton(enabled=!busy,onClick={pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();entries=emptyList();book="";filter="all";query="";user="";message=""}){Text("Sign out")}
+      OutlinedButton(enabled=!busy&&!choosingImport,onClick={pendingImport=null;mode="any";sort="name";pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();entries=emptyList();book="";filter="all";query="";user="";message=""}){Text("Sign out")}
       OutlinedButton(enabled=!busy,onClick={newBook=true}){Text("New address book")}
    }
    if(books.isEmpty())Text("No address books. Create one to begin.")
@@ -96,7 +111,7 @@ class MainActivity:ComponentActivity(){
       }
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
          var showFilters by remember{mutableStateOf(false)}
-         Box{OutlinedButton(enabled=!busy,onClick={showFilters=true}){Text(if(filter=="all")"All contacts" else if(filter=="groups")"Groups" else groups.find{it.uid==filter}?.name?:"Group")};DropdownMenu(expanded=showFilters,onDismissRequest={showFilters=false}){(listOf("all" to "All contacts","groups" to "Groups")+groups.map{it.uid to it.name}).forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={filter=id;showFilters=false})}}}
+         Box{OutlinedButton(enabled=!busy,onClick={showFilters=true}){Text(if(filter=="all")"All contacts" else if(filter=="groups")"Groups" else groups.find{"g:"+it.href==filter}?.name?:"Group")};DropdownMenu(expanded=showFilters,onDismissRequest={showFilters=false}){(listOf("all" to "All contacts","groups" to "Groups")+groups.map{("g:"+it.href) to it.name}).forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={filter=id;showFilters=false})}}}
          OutlinedButton(enabled=!busy,onClick={task{load(c,book)}}){Text("Refresh")}
       }
       OutlinedButton(enabled=!busy&&book.isNotEmpty()&&pendingExport==null,onClick={task{
@@ -104,11 +119,25 @@ class MainActivity:ComponentActivity(){
           pendingExport=withContext(Dispatchers.Default){BookExport.encode(fresh)}
           exportCount=fresh.size;exportConfirm=true
       }}){Text("Export address book")}
+      Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+         var showModes by remember{mutableStateOf(false)}
+         val modes=listOf("any" to "All entries","phone" to "With phone","email" to "With email","duplicates" to "Possible duplicates ($duplicateCount)")
+         Box{OutlinedButton(enabled=!busy&&filter!="groups",onClick={showModes=true}){Text(modes.first{it.first==mode}.second)};DropdownMenu(expanded=showModes,onDismissRequest={showModes=false}){modes.forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={mode=id;showModes=false})}}}
+         var showSort by remember{mutableStateOf(false)}
+         val sorts=listOf("name" to "Name A–Z","reverse" to "Name Z–A","org" to "Organization")
+         Box{OutlinedButton(enabled=!busy,onClick={showSort=true}){Text(sorts.first{it.first==sort}.second)};DropdownMenu(expanded=showSort,onDismissRequest={showSort=false}){sorts.forEach{(id,name)->DropdownMenuItem(text={Text(name)},onClick={sort=id;showSort=false})}}}
+         OutlinedButton(enabled=!busy&&!choosingImport&&pendingImport==null&&book.isNotEmpty(),onClick={importBook=book;choosingImport=true;try{importLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}}){Text("Import vCard")}
+      }
+      if(mode=="duplicates"&&filter!="groups")Text("Possible matches only; no automatic merge.",style=MaterialTheme.typography.bodySmall)
       OutlinedTextField(query,{query=it},label={Text("Search directory")},singleLine=true,modifier=Modifier.fillMaxWidth())
       Text("${shown.size} entries")
       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){items(shown,key={it.href}){item->OutlinedButton(enabled=!busy,onClick={old=item;draft=item},modifier=Modifier.fillMaxWidth()){Column(Modifier.weight(1f)){Text(item.name);Text(if(item.group)"${item.members.size} members" else item.email.firstOrNull()?:item.phone.firstOrNull()?:item.org)}}}}
    }
    if(newBook)AlertDialog(onDismissRequest={if(!busy)newBook=false},title={Text("Create address book")},text={OutlinedTextField(bookName,{bookName=it},label={Text("Name")})},confirmButton={Button(enabled=!busy&&bookName.isNotBlank(),onClick={task{val b=withContext(Dispatchers.IO){c.createBook(bookName)};books=withContext(Dispatchers.IO){c.books()};newBook=false;bookName="";filter="all";load(c,b)}}){Text("Create")}},dismissButton={TextButton(onClick={newBook=false},enabled=!busy){Text("Cancel")}})
+ }
+ if(pendingImport!=null&&c!=null){
+    val (target,card)=pendingImport!!
+    AlertDialog(onDismissRequest={if(!busy)pendingImport=null},title={Text("Import contact?")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Address book: "+(books.find{it.href==target}?.name?:target));Text(card.name);Text(card.email.joinToString(", ").ifEmpty{"No email"});Text(card.phone.joinToString(", ").ifEmpty{"No phone"});Text("All supplied fields, including private notes and metadata, will be sent to Radicale. Existing UID matches are rejected; no overwrite.")}},confirmButton={Button(enabled=!busy&&target==book,onClick={task{withContext(Dispatchers.IO){c.importCard(target,card)};pendingImport=null;filter="all";mode="any";query="";load(c,target);message="Contact imported."}}){Text("Import contact")}},dismissButton={TextButton(enabled=!busy,onClick={pendingImport=null}){Text("Cancel")}})
  }
  if(exportConfirm)AlertDialog(onDismissRequest={exportConfirm=false;pendingExport?.fill(0);pendingExport=null},title={Text("Export address book?")},text={Text("Export "+exportCount+" vCards including groups and private fields. The file is unencrypted; choose a private destination.")},confirmButton={Button(onClick={exportConfirm=false;exportLauncher.launch("GoreeCloud-Contacts.vcf")}){Text("Choose destination")}},dismissButton={TextButton(onClick={exportConfirm=false;pendingExport?.fill(0);pendingExport=null}){Text("Cancel")}})
  if(confirmDelete&&old!=null&&c!=null)AlertDialog(onDismissRequest={confirmDelete=false},title={Text("Permanently delete?")},text={Text(if(old!!.group)"Delete this group, not its contacts." else "Remove this contact from Radicale. This cannot be undone here.")},confirmButton={Button(onClick={val prior=old!!;confirmDelete=false;task{withContext(Dispatchers.IO){c.remove(book,prior)};old=null;draft=null;load(c,book)}}){Text("Delete")}},dismissButton={TextButton(onClick={confirmDelete=false}){Text("Cancel")}})

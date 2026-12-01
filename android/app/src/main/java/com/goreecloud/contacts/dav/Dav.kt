@@ -77,5 +77,10 @@ class Dav(user:String,password:String) {
         val headers=if(old==null)mapOf("If-None-Match" to "*") else mapOf("If-Match" to old.etag)
         req("PUT",old?.href?:book+UUID.randomUUID()+".vcf",Cards.encode(data,old),headers,"text/vcard; charset=utf-8")
     }
+    fun importCard(book:String,card:Card){
+        val validated=CardImport.parse(card.raw.toByteArray(Charsets.UTF_8))
+        CardImport.assertNew(validated,list(book))
+        req("PUT",CardImport.path(book,validated.uid),validated.raw,mapOf("If-None-Match" to "*"),"text/vcard; charset=utf-8")
+    }
     fun remove(book:String,old:Card){revision(old,book);require(old.href.endsWith(".vcf"));req("DELETE",old.href,null,mapOf("If-Match" to old.etag))}
 }
