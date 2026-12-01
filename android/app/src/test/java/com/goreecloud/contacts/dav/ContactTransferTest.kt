@@ -23,6 +23,13 @@ class ContactTransferTest {
     assertTrue(raw.contains("TEL;TYPE=HOME:12055550100"));assertTrue(raw.contains("EMAIL;TYPE=WORK:NEW@example.invalid"))
     assertEquals("target",Cards.parse(raw).uid)
  }
+ @Test fun destinationRequiresFreshUniqueBook(){
+    val books=listOf(Book("/a/","A"),Book("/b/","B"))
+    assertEquals("/b/",ContactTransfer.verifyDestination("/b/",books))
+    assertThrows(IllegalArgumentException::class.java){ContactTransfer.verifyDestination("/other/",books)}
+    assertThrows(IllegalArgumentException::class.java){ContactTransfer.verifyDestination("",books)}
+    assertThrows(IllegalArgumentException::class.java){ContactTransfer.verifyDestination("/b/",books+books[1])}
+ }
  @Test fun staleAndIneligibleRejected(){
     val source=card("source","TEL:123")
     assertThrows(IllegalArgumentException::class.java){ContactTransfer.plan(source,source)}

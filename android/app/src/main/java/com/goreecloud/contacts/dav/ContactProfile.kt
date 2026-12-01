@@ -46,9 +46,10 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable internal fun ContactListRow(card:Card,enabled:Boolean,onClick:()->Unit){
+    val compact=ContactPreferences.current.compactDirectory
     Surface(shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().padding(vertical=2.dp).clickable(enabled=enabled,onClick=onClick),color=MaterialTheme.colorScheme.surface){
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            DirectoryAvatar(card)
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=if(compact)4.dp else 10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(compact)8.dp else 12.dp)){
+            DirectoryAvatar(card,Modifier.size(if(compact)36.dp else 44.dp))
             Column(Modifier.weight(1f)){
                 Text(card.name.ifBlank{"Unnamed contact"},style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(ContactPreferences.current.showSecondary)Text(ContactPresentation.primaryLine(card),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)

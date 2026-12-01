@@ -20,6 +20,13 @@ class ContactPresentationTest {
    assertEquals("1234567",ContactPresentation.primaryLine(Card(phone=listOf("1234567"),email=listOf("a@b.invalid"))))
    assertEquals("2 members",ContactPresentation.primaryLine(Card(group=true,members=listOf("a","b"))))
  }
+ @Test fun jumpIndexUsesVisibleOrderAndFirstOccurrence(){
+   val cards=listOf(Card(name="Élodie"),Card(name="Evan"),Card(name="Zoe"),Card(name="123"),Card(name="李明"),Card(name="9"))
+   assertEquals(listOf("E" to 0,"Z" to 2,"#" to 3,"李" to 4),ContactPresentation.sectionStarts(cards,"name").toList())
+   assertEquals(listOf("#" to 0,"李" to 1,"Z" to 3,"E" to 4),ContactPresentation.sectionStarts(cards.reversed(),"reverse").toList())
+   assertTrue(ContactPresentation.sectionStarts(cards,"org").isEmpty())
+   assertTrue(ContactPresentation.sectionStarts(emptyList(),"name").isEmpty())
+ }
  @Test fun restrictedDialTargets(){
    assertEquals("+15551234567",ContactPresentation.dialNumber("tel:+1 (555) 123-4567"))
    for(s in listOf("*123#","tel:123;ext=4","123,456","https://example.invalid","12","123\n456"))assertNull(ContactPresentation.dialNumber(s))

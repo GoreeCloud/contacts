@@ -43,10 +43,14 @@ import androidx.compose.ui.unit.dp
 import com.goreecloud.ui.material3.GoreeCloudExpressiveTheme
 import com.goreecloud.ui.material3.GoreeAccent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity:ComponentActivity(){
+ private var foreground by mutableStateOf(false)
+ override fun onResume(){super.onResume();foreground=true}
+ override fun onPause(){foreground=false;super.onPause()}
  private fun setCaptureProtection(secure:Boolean){
     if(secure)window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -59,7 +63,7 @@ class MainActivity:ComponentActivity(){
     val prefs=getSharedPreferences(CapturePrivacy.PREFERENCES,Context.MODE_PRIVATE)
     val initialBlock=try{prefs.getBoolean(CapturePrivacy.BLOCK_CAPTURE,CapturePrivacy.DEFAULT_BLOCK_CAPTURE)}catch(_:ClassCastException){true}
     val uiPrefs=getSharedPreferences("contacts_ui",Context.MODE_PRIVATE)
-    val initial=try{ContactSettings(ContactSettings.theme(uiPrefs.getString("theme","system")?:"system"),ContactSettings.sort(uiPrefs.getString("sort","name")?:"name"),uiPrefs.getBoolean("show_photos",true),uiPrefs.getBoolean("show_secondary",true))}catch(_:ClassCastException){ContactSettings()}
+    val initial=try{ContactSettings(ContactSettings.theme(uiPrefs.getString("theme","system")?:"system"),ContactSettings.sort(uiPrefs.getString("sort","name")?:"name"),uiPrefs.getBoolean("show_photos",true),uiPrefs.getBoolean("show_secondary",true),uiPrefs.getBoolean("compact_directory",false))}catch(_:ClassCastException){ContactSettings()}
     setContent{
        var settings by remember{mutableStateOf(initial)}
        GoreeCloudExpressiveTheme(accent=GoreeAccent.Lagoon,darkTheme=ContactSettings.dark(settings.theme,isSystemInDarkTheme())){
@@ -71,18 +75,24 @@ class MainActivity:ComponentActivity(){
                isAppearanceLightNavigationBars=light
            }
        }
-       Contacts(settings=settings,onSettings={next->
+       Contacts(foreground=foreground,foregroundNow={foreground},settings=settings,onSettings={next->
            settings=next
-           uiPrefs.edit().putString("theme",next.theme).putString("sort",next.sort).putBoolean("show_photos",next.showPhotos).putBoolean("show_secondary",next.showSecondary).apply()
+           uiPrefs.edit().putString("theme",next.theme).putString("sort",next.sort).putBoolean("show_photos",next.showPhotos).putBoolean("show_secondary",next.showSecondary).putBoolean("compact_directory",next.compactDirectory).apply()
        },initialBlock=initialBlock,onCaptureProtection=::setCaptureProtection,onPreferenceChanged={block->
            prefs.edit().putBoolean(CapturePrivacy.BLOCK_CAPTURE,block).apply()
        })
     }}}
  }
 }
-@Composable private fun Contacts(settings:ContactSettings,onSettings:(ContactSettings)->Unit,initialBlock:Boolean,onCaptureProtection:(Boolean)->Unit,onPreferenceChanged:(Boolean)->Unit){
+@Composable private fun Contacts(foreground:Boolean,foregroundNow:()->Boolean,settings:ContactSettings,onSettings:(ContactSettings)->Unit,initialBlock:Boolean,onCaptureProtection:(Boolean)->Unit,onPreferenceChanged:(Boolean)->Unit){
  var blockCapture by remember{mutableStateOf(initialBlock)}
  var settingsOpen by remember{mutableStateOf(false)}
+ var autoRefresh by remember{mutableStateOf(false)}
+ var manageCards by remember{mutableStateOf<List<Card>?>(null)}
+ var showActions by remember{mutableStateOf(false)}
+ var expanded by remember{mutableStateOf(false)}
+ var showOptions by remember{mutableStateOf(false)}
+ var jumpOpen by remember{mutableStateOf(false)}
  var client by remember{mutableStateOf<Dav?>(null)}
  SideEffect{onCaptureProtection(CapturePrivacy.shouldSecure(client!=null,blockCapture))}
  val captureDialogProperties=androidx.compose.ui.window.DialogProperties(
@@ -91,6 +101,7 @@ class MainActivity:ComponentActivity(){
  var user by remember{mutableStateOf("")};var password by remember{mutableStateOf("")}
  var books by remember{mutableStateOf(emptyList<Book>())};var book by remember{mutableStateOf("")}
  var directoryLoaded by remember{mutableStateOf(false)}
+ var directoryRead by remember{mutableStateOf(DirectoryRead())}
  var entries by remember{mutableStateOf(emptyList<Card>())};var query by remember{mutableStateOf("")};var filter by remember{mutableStateOf("all")}
  var mode by remember{mutableStateOf("any")};var sort by remember{mutableStateOf(settings.sort)}
  var pendingBatch by remember{mutableStateOf<Triple<String,List<Card>,BatchPlan>?>(null)}
@@ -104,10 +115,18 @@ class MainActivity:ComponentActivity(){
  var discardEdit by remember{mutableStateOf(false)}
  var transferMode by remember{mutableStateOf<String?>(null)}
  var transferTarget by remember{mutableStateOf<Card?>(null)}
+ var transferBook by remember{mutableStateOf("")}
  var confirmDelete by remember{mutableStateOf(false)};var message by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
  val scope=rememberCoroutineScope()
  fun task(block:suspend ()->Unit){if(busy)return;busy=true;message="";scope.launch{try{block()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){message=e.message?.takeIf{it.startsWith("CardDAV")||it.startsWith("Sign-in")||it.startsWith("Contact changed")||it.startsWith("Enter ")||it.startsWith("Unsupported")||it.startsWith("This vCard UID")}?:"Request failed. Refresh before retrying."}finally{busy=false}}}
- suspend fun load(c:Dav,b:String){directoryLoaded=false;entries=emptyList();book=b;if(b.isNotEmpty()){entries=withContext(Dispatchers.IO){c.list(b)};directoryLoaded=true}}
+ suspend fun load(c:Dav,b:String,automatic:Boolean=false){
+    if(!automatic||book!=b){directoryLoaded=false;entries=emptyList()}
+    book=b;directoryRead=directoryRead.start(b)
+    if(b.isNotEmpty())try{
+       entries=withContext(Dispatchers.IO){c.list(b)}
+       directoryLoaded=true;directoryRead=directoryRead.success(System.currentTimeMillis())
+    }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){entries=emptyList();directoryLoaded=false;directoryRead=directoryRead.fail();throw e}
+ }
  val context=LocalContext.current
  var pendingExport by remember{mutableStateOf<ByteArray?>(null)}
  var exportCount by remember{mutableStateOf(0)}
@@ -145,16 +164,28 @@ class MainActivity:ComponentActivity(){
       pendingBatch=Triple(target,items,BulkImport.plan(items,fresh))
     }
  }
+ val autoAllowed=manageCards==null&&autoRefresh&&foreground&&client!=null&&book.isNotBlank()&&directoryLoaded&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()
+ LaunchedEffect(autoAllowed,client,book,directoryRead){
+    if(autoAllowed&&directoryRead.phase==DirectoryRead.Phase.READY){
+       val remaining=DirectoryRead.AUTO_INTERVAL_MS-(System.currentTimeMillis()-(directoryRead.lastSuccess?:System.currentTimeMillis())).coerceIn(0,DirectoryRead.AUTO_INTERVAL_MS)
+       delay(remaining)
+       if(manageCards==null&&foregroundNow()&&autoRefresh&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()&&directoryRead.autoDue(System.currentTimeMillis())){
+          val current=client
+          if(current!=null)task{load(current,book,automatic=true)}
+       }
+    }
+ }
  val contacts=entries.filter{!it.group};val groups=entries.filter{it.group}
  val shown=remember(entries,query,filter,mode,sort){Directory.select(entries,query,filter,mode,sort)}
  val duplicateCount=remember(entries){Directory.duplicates(entries).size}
  val directoryScroll=androidx.compose.foundation.lazy.rememberLazyListState()
- LaunchedEffect(book,filter,query,mode,sort){directoryScroll.requestScrollToItem(0)}
+ val sectionStarts=remember(shown,sort){ContactPresentation.sectionStarts(shown,sort)}
+ LaunchedEffect(book,filter,query,mode,sort){jumpOpen=false;directoryScroll.requestScrollToItem(0)}
  fun cancelEdit(){
     val current=draft?:return
     if(current!=(old?:Card(group=current.group)))discardEdit=true else draft=null
  }
- BackHandler(enabled=settingsOpen||draft!=null||old!=null){if(!busy){if(settingsOpen)settingsOpen=false else if(draft!=null)cancelEdit() else old=null}}
+ BackHandler(enabled=manageCards!=null||settingsOpen||draft!=null||old!=null){if(!busy){if(manageCards!=null)manageCards=null else if(settingsOpen)settingsOpen=false else if(draft!=null)cancelEdit() else old=null}}
  fun launchContactAction(action:String,value:String){
     val target=when(action){"call","sms"->ContactPresentation.dialNumber(value);"email"->ContactPresentation.emailAddress(value);else->null}
     if(target==null){message="Unsupported contact address.";return}
@@ -167,7 +198,7 @@ class MainActivity:ComponentActivity(){
     catch(_:Exception){message="No compatible app is available."}
  }
 
- fun signOut(){onCaptureProtection(true);settingsOpen=false;pendingImport=null;pendingBatch=null;shareFields=null;mode="any";sort=settings.sort;pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();directoryLoaded=false;entries=emptyList();book="";filter="all";query="";user="";message=""}
+ fun signOut(){onCaptureProtection(true);manageCards=null;autoRefresh=false;showActions=false;expanded=false;showOptions=false;jumpOpen=false;settingsOpen=false;pendingImport=null;pendingBatch=null;shareFields=null;transferMode=null;transferTarget=null;transferBook="";mode="any";sort=settings.sort;pendingExport?.fill(0);pendingExport=null;exportConfirm=false;client=null;books=emptyList();directoryLoaded=false;directoryRead=DirectoryRead();entries=emptyList();book="";filter="all";query="";user="";message=""}
  fun chooseImport(bulk:Boolean){
     if(book.isEmpty()||busy||choosingImport||pendingImport!=null||pendingBatch!=null)return
     importBook=book;choosingImport=true
@@ -185,7 +216,7 @@ class MainActivity:ComponentActivity(){
 
  Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background){
  Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
- if(client==null||!settingsOpen&&old==null&&draft==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+ if(client==null||!settingsOpen&&old==null&&draft==null&&manageCards==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
    Image(painterResource(R.drawable.contacts_icon),contentDescription=null,modifier=Modifier.size(if(client==null)52.dp else 38.dp))
    Column(Modifier.weight(1f)){
       Text("GOREECLOUD",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -212,11 +243,22 @@ class MainActivity:ComponentActivity(){
  }else if(settingsOpen){
     SettingsScreen(settings=settings,onSettings={next->if(next.sort!=settings.sort)sort=next.sort;onSettings(next)},blockCapture=blockCapture,onCapture={block->
        onCaptureProtection(CapturePrivacy.shouldSecure(client!=null,block));blockCapture=block;onPreferenceChanged(block)
-    },username=user,bookName=books.find{it.href==book}?.name.orEmpty(),bookAvailable=book.isNotEmpty()&&!choosingImport,busy=busy,
+    },username=user,bookName=books.find{it.href==book}?.name.orEmpty(),bookAvailable=book.isNotEmpty()&&!choosingImport,busy=busy,readStatus=directoryRead.label(),autoRefresh=autoRefresh,onAutoRefresh={autoRefresh=it},
     onBack={settingsOpen=false},onRefresh={task{
        val fresh=withContext(Dispatchers.IO){c.books()};books=fresh;val target=fresh.firstOrNull{it.href==book}?.href?:fresh.firstOrNull()?.href.orEmpty();load(c,target)
     }},onCreateBook={settingsOpen=false;newBook=true},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},
     onDuplicates={filter="all";mode="duplicates";query="";settingsOpen=false},onTrash={filter="trash";mode="any";query="";settingsOpen=false},onSignOut={signOut()})
+ }else if(manageCards!=null){
+   BulkManageScreen(manageCards.orEmpty(),busy,onCancel={manageCards=null},onApply={selected,action->
+       task{
+          manageCards=null
+          val result=withContext(Dispatchers.IO){
+             val plan=BulkManage.plan(selected,c.list(book),action)
+             BulkManage.execute(plan){change->c.save(book,change.next,change.old)}
+          }
+          try{load(c,book);message=result.summary()}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){message=result.summary()+" Directory refresh failed; refresh manually."}
+       }
+   })
  }else if(draft!=null){
    val data=draft!!
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -323,7 +365,7 @@ class MainActivity:ComponentActivity(){
       onEdit={draft=saved},
       onShare={shareFields=ShareFields()},
       onDelete={confirmDelete=true},
-      onCopy={transferTarget=null;transferMode="copy"},
+      onCopy={transferTarget=null;transferBook=book;transferMode="copy"},
       onCombine={transferTarget=null;transferMode="combine"},
       onRestore={task{
           withContext(Dispatchers.IO){c.save(book,saved.copy(trashed=false),saved)}
@@ -345,8 +387,6 @@ class MainActivity:ComponentActivity(){
       canShare=pendingExport==null
    )}
  }else{
-   var showActions by remember{mutableStateOf(false)}
-   var expanded by remember{mutableStateOf(false)}
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
       Box(Modifier.weight(1f)){
          Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth().clickable(enabled=!busy,onClick={expanded=true}).semantics{contentDescription="Address book: "+(books.find{it.href==book}?.name?:"Choose address book")}){
@@ -370,6 +410,7 @@ class MainActivity:ComponentActivity(){
             DropdownMenuItem(text={Text("New address book")},leadingIcon={GcGlyph(R.drawable.gc_plus,null)},onClick={showActions=false;newBook=true})
             DropdownMenuItem(text={Text("New group")},leadingIcon={GcGlyph(R.drawable.gc_users,null)},enabled=book.isNotEmpty(),onClick={showActions=false;old=null;draft=Card(group=true)})
             DropdownMenuItem(text={Text("Refresh")},leadingIcon={GcGlyph(R.drawable.gc_sync,null)},enabled=book.isNotEmpty(),onClick={showActions=false;task{load(c,book)}})
+            DropdownMenuItem(text={Text("Manage contacts")},leadingIcon={GcGlyph(R.drawable.gc_users,null)},enabled=directoryLoaded&&shown.any(ContactTransfer::eligible),onClick={showActions=false;manageCards=shown.filter(ContactTransfer::eligible)})
             DropdownMenuItem(text={Text("Import vCard")},leadingIcon={GcGlyph(R.drawable.gc_upload,null)},enabled=book.isNotEmpty()&&pendingImport==null&&pendingBatch==null,onClick={showActions=false;importBook=book;choosingImport=true;try{importLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}})
             DropdownMenuItem(text={Text("Import multiple vCards")},leadingIcon={GcGlyph(R.drawable.gc_upload,null)},enabled=book.isNotEmpty()&&pendingImport==null&&pendingBatch==null,onClick={showActions=false;importBook=book;choosingImport=true;try{bulkLauncher.launch(arrayOf("text/vcard","text/x-vcard","text/plain","application/octet-stream"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}})
             DropdownMenuItem(text={Text("Export address book")},leadingIcon={GcGlyph(R.drawable.gc_download,null)},enabled=book.isNotEmpty()&&pendingExport==null,onClick={showActions=false;task{
@@ -395,7 +436,7 @@ class MainActivity:ComponentActivity(){
          }
          if(filter=="trash")TextButton(onClick={filter="all";mode="any";query=""},enabled=!busy){Text("Contacts")}
          if(filter.startsWith("g:"))TextButton(onClick={filter="groups";mode="any";query=""},enabled=!busy){Text("Groups")}
-         var showOptions by remember{mutableStateOf(false)}
+         IconButton(onClick={task{load(c,book)}},enabled=!busy&&book.isNotEmpty()){GcGlyph(R.drawable.gc_sync,"Refresh directory")}
          val modes=listOf("any" to "All entries","phone" to "With phone","email" to "With email","duplicates" to "Possible duplicates ($duplicateCount)")
          val sorts=listOf("name" to "Name A–Z","reverse" to "Name Z–A","org" to "Organization")
          Box{
@@ -407,6 +448,22 @@ class MainActivity:ComponentActivity(){
              }
              sorts.forEach{(id,label)->DropdownMenuItem(text={Text((if(sort==id)"✓  " else "")+label)},onClick={sort=id;showOptions=false})}
            }
+         }
+      }
+      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+         Text(directoryRead.label(),modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+         if(directoryLoaded&&sectionStarts.size>1){
+            Box{
+               TextButton(enabled=!busy,onClick={jumpOpen=true}){Text("Jump to")}
+               DropdownMenu(expanded=jumpOpen,onDismissRequest={jumpOpen=false}){
+                  sectionStarts.forEach{(letter,index)->
+                     DropdownMenuItem(text={Text(letter)},onClick={
+                        jumpOpen=false
+                        if(index in shown.indices)directoryScroll.requestScrollToItem(index)
+                     })
+                  }
+               }
+            }
          }
       }
       if(mode!="any"&&filter!="groups")Text(if(mode=="duplicates")"Possible matches only · no automatic merge" else if(mode=="phone")"Showing contacts with phone numbers" else "Showing contacts with email addresses",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -489,7 +546,7 @@ class MainActivity:ComponentActivity(){
     val copy=transferMode=="copy"
     val candidates=contacts.filter{ContactTransfer.eligible(it)&&it.href!=source.href&&it.uid!=source.uid}
     val plan=remember(source,transferTarget,copy){if(copy||transferTarget!=null)runCatching{ContactTransfer.plan(source,transferTarget)}.getOrNull()else null}
-    fun closeTransfer(){transferMode=null;transferTarget=null}
+    fun closeTransfer(){transferMode=null;transferTarget=null;transferBook=""}
     AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)closeTransfer()},title={Text(if(copy)"Duplicate selected contact fields" else "Combine contact methods")},
       text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Source: "+source.name)
@@ -500,25 +557,34 @@ class MainActivity:ComponentActivity(){
              RadioButton(selected=transferTarget?.href==target.href,onClick={transferTarget=target},enabled=!busy)
              Text(target.name,Modifier.weight(1f))
           }}
-        }else Text("Creates a new contact with a new UID, name, organization and supported phone/email fields only. Photos, notes, addresses, groups and other metadata are not copied.")
+        }else{
+           Text("Choose the destination address book. The original remains unchanged.")
+           books.forEach{destination->Row(verticalAlignment=Alignment.CenterVertically){
+              RadioButton(selected=transferBook==destination.href,onClick={transferBook=destination.href},enabled=!busy)
+              Text(destination.name,Modifier.weight(1f))
+           }}
+           Text("Creates a new contact with a new UID, name, organization and supported phone/email fields only. Photos, notes, addresses, groups and other metadata are not copied.")
+        }
         if(plan!=null){
            Text("Preview: "+plan.phones.size+" phone(s), "+plan.emails.size+" email(s) to add. "+plan.skipped+" duplicate or unsupported fields skipped.")
            plan.phones.forEach{Text(LabeledValues.label(it.type)+": "+it.value)}
            plan.emails.forEach{Text(LabeledValues.label(it.type)+": "+it.value)}
         }else if(copy||transferTarget!=null)Text("Unsupported transfer.")
         if(!copy)Text("Existing target details and preferences remain unchanged. New methods are not marked preferred.")
-      }},confirmButton={Button(enabled=!busy&&plan!=null&&(copy||plan.phones.isNotEmpty()||plan.emails.isNotEmpty()),onClick={
+      }},confirmButton={Button(enabled=!busy&&plan!=null&&(if(copy)books.any{it.href==transferBook} else plan.phones.isNotEmpty()||plan.emails.isNotEmpty()),onClick={
          val selected=transferTarget
+         val destination=if(copy)transferBook else book
          closeTransfer()
          task{
             withContext(Dispatchers.IO){
                val latest=c.list(book);val freshSource=ContactTransfer.verify(source,latest)
                val freshTarget=selected?.let{ContactTransfer.verify(it,latest)}
                val freshPlan=ContactTransfer.plan(freshSource,freshTarget)
-               c.save(book,freshPlan.data,freshTarget)
+               val confirmedBook=if(copy)ContactTransfer.verifyDestination(destination,c.books()) else book
+               c.save(confirmedBook,freshPlan.data,freshTarget)
             }
             old=null;draft=null;filter="all";mode="any";query="";load(c,book)
-            message=if(copy)"Contact copy created." else "Contact methods combined. Source retained."
+            message=if(copy)if(destination==book)"Contact copy created." else "Contact copy created in destination address book." else "Contact methods combined. Source retained."
          }
       }){Text(if(copy)"Create copy" else "Add methods")}},dismissButton={TextButton(enabled=!busy,onClick={closeTransfer()}){Text("Cancel")}})
  }

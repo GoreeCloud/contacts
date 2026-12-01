@@ -23,3 +23,8 @@ export function verifyTransfer(saved,latest){
  if(matches.length!==1||!eligible(matches[0])||!saved.etag)throw Error("Contact changed elsewhere. Refresh before editing.");
  return matches[0];
 }
+
+export function verifyDestination(destination,latest){
+ if(!destination||latest.filter(b=>b.href===destination).length!==1)throw Error("Unsupported destination. Refresh address books.");
+ return destination;
+}

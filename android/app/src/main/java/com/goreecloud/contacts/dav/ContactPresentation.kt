@@ -13,6 +13,13 @@ object ContactPresentation {
         val first=normalized.codePoints().findFirst().orElse(-1)
         return if(first>=0 && Character.isLetter(first)) String(Character.toChars(first)).uppercase(Locale.ROOT) else "#"
     }
+    /** First visible index for each section; preserves current filtered sort order. */
+    fun sectionStarts(cards:List<Card>,sort:String):Map<String,Int> {
+        if(sort=="org")return emptyMap()
+        val starts=linkedMapOf<String,Int>()
+        cards.forEachIndexed{index,card->starts.putIfAbsent(section(card.name),index)}
+        return starts
+    }
     fun initials(name:String):String = name.trim().split(Regex("\\s+")).filter{it.isNotEmpty()}.take(2)
         .joinToString(""){String(Character.toChars(it.codePointAt(0))).uppercase(Locale.ROOT)}
         .ifBlank{"?"}

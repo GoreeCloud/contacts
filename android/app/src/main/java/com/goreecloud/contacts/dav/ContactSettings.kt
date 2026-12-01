@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
-data class ContactSettings(val theme:String="system",val sort:String="name",val showPhotos:Boolean=true,val showSecondary:Boolean=true){
+data class ContactSettings(val theme:String="system",val sort:String="name",val showPhotos:Boolean=true,val showSecondary:Boolean=true,val compactDirectory:Boolean=false){
     companion object{
         fun theme(value:String)=value.takeIf{it in setOf("system","light","dark")} ?:"system"
         fun sort(value:String)=value.takeIf{it in setOf("name","reverse","org")} ?:"name"
@@ -28,7 +28,7 @@ object ContactPreferences{
     }
 }
 @Composable internal fun SettingsScreen(settings:ContactSettings,onSettings:(ContactSettings)->Unit,blockCapture:Boolean,onCapture:(Boolean)->Unit,
-    username:String,bookName:String,bookAvailable:Boolean,busy:Boolean,onBack:()->Unit,onRefresh:()->Unit,onCreateBook:()->Unit,
+    username:String,bookName:String,bookAvailable:Boolean,busy:Boolean,readStatus:String,autoRefresh:Boolean,onAutoRefresh:(Boolean)->Unit,onBack:()->Unit,onRefresh:()->Unit,onCreateBook:()->Unit,
     onImport:()->Unit,onBulk:()->Unit,onExport:()->Unit,onDuplicates:()->Unit,onTrash:()->Unit,onSignOut:()->Unit){
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -40,6 +40,8 @@ object ContactPreferences{
                 SettingInfo("Signed in as",username)
                 SettingInfo("Server","radicale.goreecloud.com")
                 SettingInfo("Selected address book",bookName.ifBlank{"None selected"})
+                SettingInfo("Directory read status",readStatus)
+                SettingToggle("Automatic directory refresh","Every 60 seconds while viewing an idle directory; pauses on errors. This session only.",autoRefresh,!busy,onAutoRefresh)
                 SettingAction("Refresh address books","Read the latest server data",R.drawable.gc_sync,!busy,onRefresh)
                 SettingAction("Create address book","Add a new collection",R.drawable.gc_plus,!busy,onCreateBook)
             }
@@ -48,6 +50,7 @@ object ContactPreferences{
                 SettingChoice("Default sort",settings.sort,listOf("name" to "Name A–Z","reverse" to "Name Z–A","org" to "Organization"),!busy){onSettings(settings.copy(sort=it))}
                 SettingToggle("Show contact photos","Use initials when turned off",settings.showPhotos,!busy){onSettings(settings.copy(showPhotos=it))}
                 SettingToggle("Show contact details in list","Display phone, email or organization beneath names",settings.showSecondary,!busy){onSettings(settings.copy(showSecondary=it))}
+                SettingToggle("Compact directory","Show more contacts while keeping accessible touch targets",settings.compactDirectory,!busy){onSettings(settings.copy(compactDirectory=it))}
                 SettingAction("Review possible duplicates","Compare matching phone or email values; no automatic merge",R.drawable.gc_users,bookAvailable&&!busy,onDuplicates)
             }
             SettingGroup("Recovery"){

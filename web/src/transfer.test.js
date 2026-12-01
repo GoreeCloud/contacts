@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {parse,makeCard} from './cards.js';import {transferPlan,verifyTransfer} from './transfer.js';
+import {parse,makeCard} from './cards.js';import {transferPlan,verifyTransfer,verifyDestination} from './transfer.js';
 const card=(uid,body)=>({...parse('BEGIN:VCARD\r\nVERSION:3.0\r\nUID:'+uid+'\r\nFN:'+uid+'\r\nN:'+uid+';;;;\r\n'+body+'\r\nEND:VCARD\r\n'),href:'/book/'+uid+'.vcf',etag:'"rev"'});
 test('copy gets new UID and excludes private and advanced properties',()=>{
  const source=card('source','TEL;TYPE=CELL,PREF:5550101234\r\nEMAIL;TYPE=WORK:a@example.invalid\r\nNOTE:private\r\nORG:Fixture\r\nX-GOREECLOUD-FAVORITE:TRUE\r\nitem1.TEL;TYPE=VOICE:123');
@@ -18,4 +18,12 @@ test('reject stale and ineligible records',()=>{
  const source=card('source','TEL:123');
  assert.throws(()=>transferPlan(source,source));assert.throws(()=>transferPlan({...source,trashed:true}));
  assert.throws(()=>verifyTransfer(source,[{...source,etag:'"changed"'}]));assert.equal(verifyTransfer(source,[source]),source);
+});
+
+test('copy destination must be uniquely present in fresh owned book discovery',()=>{
+ const books=[{href:'/a/'},{href:'/b/'}];
+ assert.equal(verifyDestination('/b/',books),'/b/');
+ assert.throws(()=>verifyDestination('/other/',books));
+ assert.throws(()=>verifyDestination('',books));
+ assert.throws(()=>verifyDestination('/b/',[...books,books[1]]));
 });

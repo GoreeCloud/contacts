@@ -22,6 +22,10 @@ object ContactTransfer {
             emailEdits=target?.let{LabeledValues.rows(it,"EMAIL")}.orEmpty()+emails)
         return Plan(data,phones,emails,skipped)
     }
+    fun verifyDestination(destination:String,latest:List<Book>):String {
+        require(destination.isNotBlank()&&latest.count{it.href==destination}==1){"Unsupported destination. Refresh address books."}
+        return destination
+    }
     fun verify(saved:Card,latest:List<Card>):Card{
         val found=latest.singleOrNull{it.href==saved.href&&it.uid==saved.uid&&it.etag==saved.etag}
         require(found!=null&&eligible(found)&&saved.etag.isNotBlank()){"Contact changed elsewhere. Refresh before editing."}

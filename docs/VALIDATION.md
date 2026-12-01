@@ -111,3 +111,27 @@
 - PR #17 protected main 49ade42781194d8f9ca7835834263520ca1f728c post-merge CI 46578441616 passed.
 - Explicit saved-record preview and confirmation; fresh source and target revisions checked, conditional target update or create-only new contact. Source stays unchanged; copy is restricted to name, organization and simple labeled phone/email, excluding private metadata; combine adds missing supported methods without transferring preferred status or modifying existing target details. No cross-record transaction; a source may change after the fresh check. No automatic deletion, group changes or full-record merge. Version 0.1.18/code18.
 - Local 47 Android, 37 web and six gateway/asset tests, both builds, and Chromium synthetic copy preview/cancellation, copy creation, combination and unchanged source passed. Native UI and real Radicale transfer acceptance remain pending; no production records accessed or modified.
+
+### Session directory read status (0.1.19 candidate)
+
+Unit tests cover status transitions, timestamp retention for same-book failure, and reset on book change/sign-out. Synthetic Chromium acceptance exercises a failed REPORT, no stale directory entries, and successful retry without changing server cards. No background sync or persistent contact cache. Physical handset acceptance remains pending.
+
+### Cross-address-book contact copy
+
+Destination is selected explicitly and revalidated against fresh owned-book discovery before the conditional create. Source UID and revision are rechecked; copies use a fresh UID and omit private metadata. Unit and synthetic browser cases cover missing destinations and successful independent copies. No source deletion or cross-account transfer.
+
+### Directory navigation and density (0.1.20 candidate)
+
+Section index tests cover accent normalization, non-Latin letters, numeric buckets, reverse order, empty results and organization sorting. Chromium acceptance exercises jump focus and compact preference with minimum row height. No contact content or credential persistence added. Android physical handset acceptance remains pending.
+
+Local 0.1.20 candidate verification: 50 Android unit tests, 40 web unit tests, six gateway tests, full synthetic Chromium acceptance (including section jump and density), web build and Android debug assembly passed. No production CardDAV data was used. GitHub publication and physical handset acceptance remain pending.
+
+### Foreground automatic refresh (0.1.21 candidate)
+
+Opt-in, session-only and read-only; only after a successful directory read, minimum 60-second interval, paused during editing and failures. Android uses activity resume/pause state; web requires visible focused document. In-flight reads may finish after focus loss. No background service or cached contacts. Unit tests cover due-time and failure gates.
+
+### Bulk contact management (0.1.22 candidate)
+
+Bounded active-contact selection, explicit preview, fresh whole-selection revision check, conditional writes, no-op skip and stop-on-first-failure counts. Selection pauses automatic refresh. No deletion or cross-book writes. Unit tests cover stale and ineligible selections, preservation and partial outcomes.
+
+Local 0.1.22 candidate verification: 53 Android unit tests, 43 web unit tests, six gateway tests, full synthetic Chromium acceptance (including canceled selection, stale revision rejection before writes, partial failure, repeated favorite and archive), web build and Android debug assembly passed. Physical handset acceptance and GitHub publication pending.

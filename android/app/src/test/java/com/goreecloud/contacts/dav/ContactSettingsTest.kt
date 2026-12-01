@@ -16,6 +16,8 @@ class ContactSettingsTest{
    assertEquals("name",s.sort)
    assertTrue(s.showPhotos)
    assertTrue(s.showSecondary)
+   assertFalse(s.compactDirectory)
+   assertTrue(s.copy(compactDirectory=true).compactDirectory)
    assertEquals("name",ContactSettings.sort("unknown"))
    assertEquals("org",ContactSettings.sort("org"))
    assertFalse(s.copy(showSecondary=false).showSecondary)
