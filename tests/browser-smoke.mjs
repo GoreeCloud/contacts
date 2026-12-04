@@ -84,6 +84,17 @@ try{
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has('No matching entries.'));
+ // Founder content-first direction: verify actual computed layout, not only class names.
+ const flat=await js(`(()=>{const panel=document.querySelector(".directory-panel"),nav=document.querySelector(".navigation"),
+ search=[...panel.querySelectorAll("label")].find(x=>x.textContent.trim()==="Search directory"),
+ imports=panel.querySelector(".transfer-tools"),list=panel.querySelector("ul");
+ const p=getComputedStyle(panel),n=getComputedStyle(nav);
+ return {radius:p.borderTopLeftRadius,shadow:p.boxShadow,panelBorder:p.borderTopWidth,railBorder:n.borderInlineEndWidth,
+ searchFirst:!!(search.compareDocumentPosition(list)&Node.DOCUMENT_POSITION_FOLLOWING),
+ importsAfter:!!(list.compareDocumentPosition(imports)&Node.DOCUMENT_POSITION_FOLLOWING)};
+ })()`);
+ assert.deepEqual(flat,{radius:"0px",shadow:"none",panelBorder:"0px",railBorder:"1px",searchFirst:true,importsAfter:true});
+
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false});
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
