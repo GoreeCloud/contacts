@@ -10,7 +10,6 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,8 +46,8 @@ import androidx.compose.ui.unit.dp
 
 @Composable internal fun ContactListRow(card:Card,enabled:Boolean,onClick:()->Unit){
     val compact=ContactPreferences.current.compactDirectory
-    Surface(shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().padding(vertical=2.dp).clickable(enabled=enabled,onClick=onClick),color=MaterialTheme.colorScheme.surface){
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=if(compact)4.dp else 10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(compact)8.dp else 12.dp)){
+    Column(Modifier.fillMaxWidth()){
+        Row(Modifier.fillMaxWidth().clickable(enabled=enabled,onClick=onClick).heightIn(min=48.dp).padding(horizontal=8.dp,vertical=if(compact)4.dp else 8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(compact)8.dp else 12.dp)){
             DirectoryAvatar(card,Modifier.size(if(compact)36.dp else 44.dp))
             Column(Modifier.weight(1f)){
                 Text(card.name.ifBlank{"Unnamed contact"},style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -57,6 +56,7 @@ import androidx.compose.ui.unit.dp
             if(card.favorite&&!card.group)Text("★",modifier=Modifier.semantics{contentDescription="Favorite"},color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge)
             GcGlyph(R.drawable.gc_chevron_right,null,Modifier.size(18.dp))
         }
+        HorizontalDivider(Modifier.padding(start=if(compact)52.dp else 64.dp),color=MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -85,9 +85,8 @@ import androidx.compose.ui.unit.dp
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceVariant){
-                Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    DirectoryAvatar(card,Modifier.size(100.dp),large=true)
+            Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    DirectoryAvatar(card,Modifier.size(80.dp),large=true)
                     Text(card.name.ifBlank{"Unnamed contact"},style=MaterialTheme.typography.headlineMedium,textAlign=TextAlign.Center)
                     val description=if(card.group)"${card.members.size} members" else listOf(card.title,card.org).filter{it.isNotBlank()}.joinToString(" · ")
                     if(description.isNotBlank())Text(description,style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -99,7 +98,6 @@ import androidx.compose.ui.unit.dp
                             FilledTonalButton(onClick=onShare,enabled=!busy&&canShare,modifier=Modifier.weight(1f)){GcGlyph(R.drawable.gc_share,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Share")}
                         }
                     }
-                }
             }
             if(card.group){
                 ProfileSection("Members"){
@@ -160,8 +158,9 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable private fun ProfileSection(title:String,content:@Composable ColumnScope.()->Unit){
-    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surface){
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text(title,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
             content()
         }

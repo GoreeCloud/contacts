@@ -77,3 +77,34 @@ legend{font-weight:650;padding:0 var(--gc-space-2)}
 /* Optional density; retain readable text and a 48px minimum target. */
 .compact-directory .entry{min-height:48px;padding:6px 12px;gap:var(--gc-space-2)}
 .compact-directory .entry .avatar{width:36px;height:36px;font-size:1rem}
+
+/* GC UI content-first migration: continuous directory workspace and flat control groups.
+   Existing pinned semantic tokens stay authoritative; no new palette or storage. */
+.signed-in .app-header{margin-bottom:var(--gc-space-3);padding-block-end:var(--gc-space-3);border-block-end:1px solid var(--gc-outline-soft)}
+.signed-in .brand-icon{width:40px;height:40px}
+.signed-in .identity small,.signed-in .identity p{display:none}
+.signed-in .layout{gap:0}
+.signed-in .panel{background:transparent;border:0;border-radius:0;box-shadow:none;padding:var(--gc-space-4)}
+.signed-in .navigation{border-inline-end:1px solid var(--gc-outline-soft);padding-inline-start:0}
+.signed-in .editor{border-inline-start:1px solid var(--gc-outline-soft)}
+.signed-in .toolbar{gap:var(--gc-space-2)}
+.signed-in .toolbar h2{flex:1 1 auto;min-inline-size:min(100%,9rem);overflow-wrap:anywhere}
+.signed-in .toolbar button:not(.primary),.signed-in .header-actions button{background:transparent;border-color:transparent}
+.signed-in .toolbar button:not(.primary):hover:not(:disabled),.signed-in .header-actions button:hover:not(:disabled){background:var(--gc-brand-container);color:var(--gc-on-brand-container)}
+.signed-in .entry{min-height:56px;padding:var(--gc-space-2) var(--gc-space-3)}
+.signed-in .compact-directory .entry{min-height:48px;padding:6px var(--gc-space-3)}
+.signed-in .transfer-tools{padding:0;background:transparent;border-radius:0;border-block-start:1px solid var(--gc-outline-soft)}
+.signed-in fieldset,.signed-in .name-details,.signed-in .labeled-value{border:0;border-radius:0;background:transparent;padding:var(--gc-space-3) 0;border-block-end:1px solid var(--gc-outline-soft)}
+.signed-in fieldset legend{padding:0}
+.signed-in .directory-options label{margin-block:var(--gc-space-2)}
+.signed-in .navigation .nav[aria-pressed=true]{background:var(--gc-brand-container);color:var(--gc-on-brand-container)}
+@media(max-width:720px){
+ .signed-in .navigation{border-inline-end:0;border-block-end:1px solid var(--gc-outline-soft);padding:var(--gc-space-2) 0}
+ .signed-in .directory-panel,.signed-in .editor{padding-inline:0;border-inline-start:0}
+ .signed-in .toolbar button{flex:0 1 auto}
+ .signed-in .toolbar h2{flex:1 1 100%}
+ .signed-in .header-actions{flex-direction:row;flex-wrap:wrap}
+}
+@media(forced-colors:active){
+ .signed-in .navigation .nav[aria-pressed=true]{outline:2px solid Highlight}
+}
