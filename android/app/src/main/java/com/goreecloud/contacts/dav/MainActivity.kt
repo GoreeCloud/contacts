@@ -98,7 +98,7 @@ class MainActivity:ComponentActivity(){
  val captureDialogProperties=androidx.compose.ui.window.DialogProperties(
      securePolicy=if(CapturePrivacy.shouldSecure(client!=null,blockCapture))androidx.compose.ui.window.SecureFlagPolicy.SecureOn else androidx.compose.ui.window.SecureFlagPolicy.SecureOff
  )
- var user by remember{mutableStateOf("")};var password by remember{mutableStateOf("")}
+ var server by remember{mutableStateOf("")};var user by remember{mutableStateOf("")};var password by remember{mutableStateOf("")}
  var books by remember{mutableStateOf(emptyList<Book>())};var book by remember{mutableStateOf("")}
  var directoryLoaded by remember{mutableStateOf(false)}
  var directoryRead by remember{mutableStateOf(DirectoryRead())}
@@ -252,17 +252,18 @@ class MainActivity:ComponentActivity(){
    ElevatedCard(Modifier.fillMaxWidth().weight(1f),shape=RoundedCornerShape(28.dp)){
    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
    Text("Your private directory",style=MaterialTheme.typography.headlineSmall)
-   Text("Connect to your Radicale address books.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Text("Connect to your own Radicale address books.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+   OutlinedTextField(server,{server=it.take(2048)},label={Text("HTTPS CardDAV server")},placeholder={Text("https://carddav.example")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
    OutlinedTextField(user,{user=it},label={Text("Username")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
    OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
    Text("Session only. No contacts permission, local contact upload, or persistent password storage.")
-   Button(enabled=!busy&&user.isNotBlank()&&password.isNotBlank(),onClick={val u=user;val p=password;password="";task{val dav=Dav(u,p);val b=withContext(Dispatchers.IO){dav.books()};books=b;client=dav;load(dav,b.firstOrNull()?.href.orEmpty())}} ,modifier=Modifier.fillMaxWidth()){Text("Connect")}
+   Button(enabled=!busy&&server.isNotBlank()&&user.isNotBlank()&&password.isNotBlank(),onClick={val endpoint=server;val u=user;val p=password;password="";task{val dav=Dav(endpoint,u,p);val b=withContext(Dispatchers.IO){dav.books()};books=b;client=dav;load(dav,b.firstOrNull()?.href.orEmpty())}} ,modifier=Modifier.fillMaxWidth()){Text("Connect")}
    }
    }
  }else if(settingsOpen){
     SettingsScreen(settings=settings,onSettings={next->if(next.sort!=settings.sort)sort=next.sort;onSettings(next)},blockCapture=blockCapture,onCapture={block->
        onCaptureProtection(CapturePrivacy.shouldSecure(client!=null,block));blockCapture=block;onPreferenceChanged(block)
-    },username=user,bookName=books.find{it.href==book}?.name.orEmpty(),bookAvailable=book.isNotEmpty()&&!choosingImport,busy=busy,readStatus=directoryRead.label(),autoRefresh=autoRefresh,onAutoRefresh={autoRefresh=it},
+    },username=user,serverOrigin=c.serverOrigin,bookName=books.find{it.href==book}?.name.orEmpty(),bookAvailable=book.isNotEmpty()&&!choosingImport,busy=busy,readStatus=directoryRead.label(),autoRefresh=autoRefresh,onAutoRefresh={autoRefresh=it},
     onBack={settingsOpen=false},onRefresh={task{
        val fresh=withContext(Dispatchers.IO){c.books()};books=fresh;val target=fresh.firstOrNull{it.href==book}?.href?:fresh.firstOrNull()?.href.orEmpty();load(c,target)
     }},onCreateBook={settingsOpen=false;newBook=true},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},onBackup={if(pendingExport==null&&!busy)backupOpen=true},onRecover={

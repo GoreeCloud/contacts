@@ -1,10 +1,13 @@
 # GoreeCloud Contacts
 
+**Internal document revision:** rev.1 (first controlled baseline)  
+**Last edited:** 2026-12-09T08:53:34-06:00
+
 Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.27 development preview — not a production release.**
 
 ## Implemented
 
-- Sign in to the existing Radicale HTTPS endpoint; list and create owned address books.
+- Android sign-in requires the operator’s explicitly entered HTTPS CardDAV origin and own credentials; list and create owned address books. No Android owner-hosted default. Web gateway configuration is tracked separately.
 - Create, view, search and edit contacts. Recoverable Trash uses an X-GOREECLOUD-TRASHED marker on the same vCard and preserves prior archive/favorite state and group references. Restore from Trash or explicitly confirm permanent deletion there. No automatic purge; other CardDAV clients may still display trashed records. Full-book exports include Trash. Group deletion remains explicitly confirmed and permanent.
 - Create, rename, edit membership and delete groups without deleting member contacts. Group cards use vCard 3 Apple-compatible extension properties; existing vCard 4 KIND/MEMBER groups can be edited. Radicale stores both as vCards, not ACLs.
 - Explicit full-address-book vCard export on web and Android, using a fresh server snapshot; includes group records and private fields only after confirmation, with an unencrypted-file warning. Android uses the system document chooser.
