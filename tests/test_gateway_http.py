@@ -3,7 +3,10 @@ import http.client
 import threading
 import unittest
 from unittest.mock import patch, Mock
-from server.serve import BoundedServer, Handler, HOST
+import os
+from server.serve import BoundedServer, Handler, configured_origin
+
+FIXTURE = {"GC_CONTACTS_UPSTREAM": "https://carddav.example", "GC_CONTACTS_PUBLIC_ORIGIN": "https://contacts.example"}
 
 AUTH = "Basic " + base64.b64encode(b"alice:synthetic-only").decode()
 BOOK = "/dav/alice/book/"
@@ -13,7 +16,8 @@ VCARD = b"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:test\r\nFN:Fixture\r\nEND:VCARD\r\n"
 
 class HttpGateway(unittest.TestCase):
     def setUp(self):
-        self.server = BoundedServer(("127.0.0.1", 0), Handler)
+        with patch.dict(os.environ, FIXTURE):
+            self.server = BoundedServer(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.upstream = Mock()
@@ -28,7 +32,7 @@ class HttpGateway(unittest.TestCase):
         self.patch.stop()
 
     def req(self, method, path, body=None, extra=None):
-        headers = {"Authorization": AUTH, "X-GC-Contacts": "1", "Sec-Fetch-Site": "same-origin"}
+        headers = {"Authorization": AUTH, "X-GC-Contacts": "1", "X-GC-DAV-Origin": "https://carddav.example", "Sec-Fetch-Site": "same-origin"}
         headers.update(extra or {})
         c = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=4)
         try:
@@ -46,7 +50,7 @@ class HttpGateway(unittest.TestCase):
         self.assertIn("img-src 'self' blob:;",headers["Content-Security-Policy"])
         self.assertNotIn("data:",headers["Content-Security-Policy"])
         self.assertNotIn("Set-Cookie",headers)
-        self.factory.assert_called_once_with(HOST,timeout=25)
+        self.factory.assert_called_once_with("carddav.example",443,timeout=25)
         self.upstream.request.assert_called_once_with("PROPFIND","/alice/",body=XML,headers={"Authorization":AUTH,"Content-Type":"application/xml","Depth":"1"})
         self.upstream.close.assert_called_once()
 
@@ -68,6 +72,27 @@ class HttpGateway(unittest.TestCase):
             with self.subTest(method=method,path=path):
                 self.assertEqual(self.req(method,path,body,headers)[0],want)
         self.factory.assert_not_called()
+
+    def test_origin_binding_denies_before_upstream(self):
+        for value in ("", "https://other.example", "https://carddav.example:8443"):
+            self.assertEqual(self.req("PROPFIND", "/dav/alice/", XML, {"Content-Type":"application/xml","Depth":"1","X-GC-DAV-Origin":value})[0],403)
+        self.factory.assert_not_called()
+
+    def test_independent_configuration(self):
+        for key in FIXTURE:
+            with patch.dict(os.environ, dict(FIXTURE, **{key:""})):
+                with self.assertRaises(ValueError):
+                    BoundedServer(("127.0.0.1",0),Handler)
+        for value in ("http://other.example","https://user:pass@other.example","https://other.example/path","https://other.example:99999"):
+            with self.assertRaises(ValueError):
+                configured_origin(value)
+        with patch.dict(os.environ, {"GC_CONTACTS_UPSTREAM":"https://other.example:8443","GC_CONTACTS_PUBLIC_ORIGIN":"https://web.example"}):
+            other=BoundedServer(("127.0.0.1",0),Handler)
+        try:
+            self.assertEqual((other.upstream_host,other.upstream_port),("other.example",8443))
+            self.assertNotEqual(other.upstream_origin,self.server.upstream_origin)
+        finally:
+            other.server_close()
 
     def test_redirect_is_not_followed(self):
         self.upstream.getresponse.return_value.status = 302

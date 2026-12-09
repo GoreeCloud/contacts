@@ -28,7 +28,7 @@ const server=http.createServer(async(req,res)=>{
    if(!/^[a-zA-Z0-9_.\/-]+$/.test(p)||p.split('/').includes('..')){res.writeHead(404).end();return;}
    const bytes=await fs.readFile(path.join(root,p));res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'text/html');res.end(bytes);return;
   }
-  if(req.headers.authorization!=='Basic '+Buffer.from('fixture:fixture-only').toString('base64')||req.headers['x-gc-contacts']!=='1'){res.writeHead(401).end();return;}
+  if(req.headers.authorization!=='Basic '+Buffer.from('fixture:fixture-only').toString('base64')||req.headers['x-gc-contacts']!=='1'||req.headers['x-gc-dav-origin']!=='https://carddav.example'){res.writeHead(401).end();return;}
   const href=req.url.slice(4);
   if(req.method==='PROPFIND'&&href==='/fixture/'){res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(response('/fixture/','<d:resourcetype><d:collection/></d:resourcetype>')+response(book,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>Fixture book</d:displayname>')+(destinationAvailable?response(destinationBook,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>Other fixture book</d:displayname>'):'')));return;}
   if(req.method==='REPORT'&&href===book){reports++;if(failReport){res.writeHead(503).end();return;}res.writeHead(207,{'Content-Type':'application/xml'}).end(multi([...cards].map(([h,c])=>response(h,'<d:getetag>'+c.tag+'</d:getetag><c:address-data>'+xml(c.raw)+'</c:address-data>')).join('')));return;}
@@ -83,7 +83,7 @@ try{
  await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false});
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
- await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has('No matching entries.'));
+ await input('HTTPS CardDAV server','https://carddav.example');await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has('No matching entries.'));
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false});
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
