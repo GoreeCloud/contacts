@@ -1,13 +1,13 @@
 # GoreeCloud Contacts
 
-**Internal document revision:** rev.1 (first controlled baseline)  
-**Last edited:** 2026-12-09T08:53:34-06:00
+**Internal document revision:** rev.2  
+**Last edited:** 2026-12-09T09:02:37-06:00
 
 Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.27 development preview — not a production release.**
 
 ## Implemented
 
-- Android sign-in requires the operator’s explicitly entered HTTPS CardDAV origin and own credentials; list and create owned address books. No Android owner-hosted default. Web gateway configuration is tracked separately.
+- Android sign-in requires the operator’s explicitly entered HTTPS CardDAV origin and own credentials; list and create owned address books. No Android owner-hosted default. Web sign-in also requires an explicit server origin matching the independently configured gateway.
 - Create, view, search and edit contacts. Recoverable Trash uses an X-GOREECLOUD-TRASHED marker on the same vCard and preserves prior archive/favorite state and group references. Restore from Trash or explicitly confirm permanent deletion there. No automatic purge; other CardDAV clients may still display trashed records. Full-book exports include Trash. Group deletion remains explicitly confirmed and permanent.
 - Create, rename, edit membership and delete groups without deleting member contacts. Group cards use vCard 3 Apple-compatible extension properties; existing vCard 4 KIND/MEMBER groups can be edited. Radicale stores both as vCards, not ACLs.
 - Explicit full-address-book vCard export on web and Android, using a fresh server snapshot; includes group records and private fields only after confirmation, with an unencrypted-file warning. Android uses the system document chooser.
@@ -42,13 +42,13 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 ## Layout
 
 - web/ — React/Vite app, source-only UI components and vCard/CardDAV tests.
-- server/ — fixed-destination same-origin Python gateway to https://radicale.goreecloud.com; loopback-only by default. Does not store user records.
+- server/ — fixed-destination same-origin Python gateway to the operator's explicitly configured HTTPS CardDAV origin; loopback-only by default. Does not store user records.
 - android/ — native Compose, direct TLS CardDAV via OkHttp, separate package com.goreecloud.contacts.dav to avoid overwriting the legacy Android Defaults contacts app.
 - tests/ — gateway regression checks; docs/ — architecture and validation.
 
 ## Build and run
 
-Web: from web/, run npm ci --ignore-scripts, npm test, npm run build. From root run python3 -m unittest discover -s tests, then python3 server/serve.py. Local URL http://127.0.0.1:8787; use only from an authorized local development device. Public production access requires a reviewed HTTPS reverse proxy (no TLS termination bypass) with rate limits, resource budgets, backup and security acceptance. Do not expose the Python development server directly.
+Web: from web/, run npm ci --ignore-scripts, npm test, npm run build. From root run python3 -m unittest discover -s tests, then configure GC_CONTACTS_UPSTREAM and GC_CONTACTS_PUBLIC_ORIGIN as your own HTTPS DNS origins (optional port, no paths or userinfo) before python3 server/serve.py or Docker Compose. Both are mandatory. The browser-selected upstream must exactly match the gateway's configured origin. Local HTTP development requests with an Origin header require a qualified HTTPS development proxy; no permissive origin fallback. Local URL http://127.0.0.1:8787; use only from an authorized local development device. Public production access requires a reviewed HTTPS reverse proxy (no TLS termination bypass) with rate limits, resource budgets, backup and security acceptance. Do not expose the Python development server directly.
 
 Android: JDK 17 or 21, Gradle 9.4.1, Android SDK 37.1, AGP 9.2.0; from android/, gradle :app:testDebugUnitTest :app:assembleDebug. Debug output app/build/outputs/apk/debug/app-debug.apk.
 
