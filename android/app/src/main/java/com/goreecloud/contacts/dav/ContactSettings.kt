@@ -28,7 +28,7 @@ object ContactPreferences{
     }
 }
 @Composable internal fun SettingsScreen(settings:ContactSettings,onSettings:(ContactSettings)->Unit,blockCapture:Boolean,onCapture:(Boolean)->Unit,
-    username:String,bookName:String,bookAvailable:Boolean,busy:Boolean,readStatus:String,autoRefresh:Boolean,onAutoRefresh:(Boolean)->Unit,onBack:()->Unit,onRefresh:()->Unit,onCreateBook:()->Unit,
+    username:String,serverOrigin:String,bookName:String,bookAvailable:Boolean,busy:Boolean,readStatus:String,autoRefresh:Boolean,onAutoRefresh:(Boolean)->Unit,onBack:()->Unit,onRefresh:()->Unit,onCreateBook:()->Unit,
     onImport:()->Unit,onBulk:()->Unit,onExport:()->Unit,onBackup:()->Unit,onRecover:()->Unit,onDuplicates:()->Unit,onTrash:()->Unit,onSignOut:()->Unit){
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -38,7 +38,7 @@ object ContactPreferences{
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)){
             SettingGroup("Account and address books"){
                 SettingInfo("Signed in as",username)
-                SettingInfo("Server","radicale.goreecloud.com")
+                SettingInfo("Server",serverOrigin)
                 SettingInfo("Selected address book",bookName.ifBlank{"None selected"})
                 SettingInfo("Directory read status",readStatus)
                 SettingToggle("Automatic directory refresh","Every 60 seconds while viewing an idle directory; pauses on errors. This session only.",autoRefresh,!busy,onAutoRefresh)
