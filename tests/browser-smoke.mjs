@@ -16,7 +16,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const xml=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const cards=new Map(), destinationCards=new Map();
 const book='/fixture/book/', destinationBook='/fixture/other/';
-let revision=0, reports=0, failUid=null, failReport=false, destinationAvailable=true;
+let revision=0, reports=0, failUid=null, failReport=false, duplicateReport=false, destinationAvailable=true;
 const response=(href,props)=>'<d:response><d:href>'+href+'</d:href><d:propstat><d:prop>'+props+'</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
 const multi=s=>'<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'+s+'</d:multistatus>';
 const server=http.createServer(async(req,res)=>{
@@ -31,7 +31,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.headers.authorization!=='Basic '+Buffer.from('fixture:fixture-only').toString('base64')||req.headers['x-gc-contacts']!=='1'||req.headers['x-gc-dav-origin']!=='https://carddav.example'){res.writeHead(401).end();return;}
   const href=req.url.slice(4);
   if(req.method==='PROPFIND'&&href==='/fixture/'){res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(response('/fixture/','<d:resourcetype><d:collection/></d:resourcetype>')+response(book,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>Fixture book</d:displayname>')+(destinationAvailable?response(destinationBook,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>Other fixture book</d:displayname>'):'')));return;}
-  if(req.method==='REPORT'&&href===book){reports++;if(failReport){res.writeHead(503).end();return;}res.writeHead(207,{'Content-Type':'application/xml'}).end(multi([...cards].map(([h,c])=>response(h,'<d:getetag>'+c.tag+'</d:getetag><c:address-data>'+xml(c.raw)+'</c:address-data>')).join('')));return;}
+  if(req.method==='REPORT'&&href===book){reports++;if(failReport){res.writeHead(503).end();return;}res.writeHead(207,{'Content-Type':'application/xml'}).end(multi([...(duplicateReport?[...cards,...cards]:cards)].map(([h,c])=>response(h,'<d:getetag>'+c.tag+'</d:getetag><c:address-data>'+xml(c.raw)+'</c:address-data>')).join('')));return;}
   if(href.startsWith(destinationBook)&&href.endsWith('.vcf')&&req.method==='PUT'&&destinationAvailable){
    if(req.headers['if-none-match']!=='*'||destinationCards.has(href)){res.writeHead(412).end();return;}
    let raw='';for await(const chunk of req)raw+=chunk;
@@ -91,6 +91,7 @@ try{
  await click('Cancel');await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await click('New contact');await input('Name','Synthetic Contact');await input('Email addresses','fixture@example.invalid');await click('Save');await wait(has('Synthetic Contact'));assert.equal(cards.size,1);
  await wait(has('Last successful read:'));failReport=true;await click('Refresh');await wait(has('Read failed'));assert.ok(await js('!document.querySelector(".entry")'));assert.ok(await js(has('Address book not loaded. Refresh to retry.')));assert.equal(cards.size,1);failReport=false;await click('Refresh');await wait(has('Synthetic Contact'));await wait(has('Last successful read:'));
+ duplicateReport=true;await click('Refresh');await wait(has('Read failed'));assert.ok(await js('!document.querySelector(".entry")'));assert.equal(cards.size,1);duplicateReport=false;await click('Refresh');await wait(has('Synthetic Contact'));
  await click('New group');await input('Name','Synthetic Group');await js('document.querySelector("input[type=checkbox]").click()');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
  const group=[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.match(group.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:/);
  await click('Synthetic Group');await wait(has('Synthetic Contact'));

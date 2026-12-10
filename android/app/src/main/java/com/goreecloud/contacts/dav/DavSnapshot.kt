@@ -1,0 +1,35 @@
+package com.goreecloud.contacts.dav
+
+import org.w3c.dom.Element
+
+/** Validate snapshot identity before any rows can reach UI or mutation preflight. */
+internal object DavSnapshot {
+    private const val DAV="DAV:"
+    fun children(node:Element,ns:String,k:String):List<Element> =
+        (0 until node.childNodes.length).mapNotNull{node.childNodes.item(it) as? Element}
+            .filter{it.namespaceURI==ns&&it.localName==k}
+    private val success=Regex("HTTP/1\\.[01] 200(?: [^\\r\\n]*)?")
+    fun rows(root:Element,resolvePath:(String)->String):List<Pair<String,Element>> {
+        val seen=mutableSetOf<String>()
+        return children(root,DAV,"response").map { row ->
+            val hrefs=children(row,DAV,"href")
+            require(hrefs.size==1&&children(row,DAV,"status").isEmpty()){"Incomplete CardDAV multistatus."}
+            val href=resolvePath(hrefs.single().textContent)
+            require(seen.add(href)){"Duplicate CardDAV resource response."}
+            val successful=children(row,DAV,"propstat").filter { p ->
+                val statuses=children(p,DAV,"status")
+                statuses.size==1&&success.matches(statuses.single().textContent.trim())
+            }
+            require(successful.size==1){"Incomplete or ambiguous CardDAV multistatus."}
+            val props=children(successful.single(),DAV,"prop")
+            require(props.size==1){"Incomplete CardDAV multistatus."}
+            val prop=props.single()
+            val keys=mutableSetOf<Pair<String?,String?>>()
+            for(i in 0 until prop.childNodes.length) {
+                val field=prop.childNodes.item(i) as? Element ?: continue
+                require(keys.add(field.namespaceURI to field.localName)){"Duplicate CardDAV property."}
+            }
+            href to prop
+        }
+    }
+}
