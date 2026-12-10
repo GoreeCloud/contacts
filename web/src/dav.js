@@ -3,7 +3,33 @@ import {readCard,assertImportNew,importPath} from './import.js';
 import {executeBatch} from './bulk.js';
 import {verifyGroup,groupConfirmed} from './group-recovery.js';
 const DAV='DAV:',CARD='urn:ietf:params:xml:ns:carddav';
-const prop=(node,ns,k)=>node.getElementsByTagNameNS(ns,k)[0];
+const children=(node,ns,k)=>Array.from(node.children).filter(e=>e.namespaceURI===ns&&e.localName===k);
+const prop=(node,ns,k)=>children(node,ns,k)[0];
+const successStatus=s=>/^HTTP\/1\.[01] 200(?: [^\r\n]*)?$/.test(s.trim());
+export function snapshotRows(root,resolvePath){
+ const seen=new Set();
+ return children(root,DAV,"response").map(n=>{
+  const hrefs=children(n,DAV,"href");
+  if(hrefs.length!==1||children(n,DAV,"status").length)throw Error("Incomplete CardDAV multistatus.");
+  const href=resolvePath(hrefs[0].textContent);
+  if(seen.has(href))throw Error("Duplicate CardDAV resource response.");
+  seen.add(href);
+  const successful=children(n,DAV,"propstat").filter(p=>{
+   const statuses=children(p,DAV,"status");
+   return statuses.length===1&&successStatus(statuses[0].textContent);
+  });
+  if(successful.length!==1)throw Error("Incomplete or ambiguous CardDAV multistatus.");
+  const props=children(successful[0],DAV,"prop");
+  if(props.length!==1)throw Error("Incomplete CardDAV multistatus.");
+  const keys=new Set();
+  for(const field of props[0].children){
+   const key=JSON.stringify([field.namespaceURI,field.localName]);
+   if(keys.has(key))throw Error("Duplicate CardDAV property.");
+   keys.add(key);
+  }
+  return {href,p:props[0]};
+ });
+}
 const escXml=s=>s.replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[x]));
 export class RevisionConflict extends Error {constructor(){super("Contact changed elsewhere. Refresh before editing.");this.name="RevisionConflict";}}
 export function configuredOrigin(value) {
@@ -17,8 +43,8 @@ export class Dav {
  constructor(server,user,password){this.origin=configuredOrigin(server);if(!/^[A-Za-z0-9_.-]{1,80}$/.test(user)||user==="."||user==="..")throw Error("Unsupported username.");this.root="/"+user+"/";this.auth="Basic "+btoa(String.fromCharCode(...new TextEncoder().encode(user+":"+password)));}
  path(h){if(typeof h!=="string"||h.includes("\\")||h.split("/").some(p=>p==="."||p==="..")||/%/i.test(h))throw Error("Unsafe or unsupported CardDAV path.");const u=new URL(h,this.origin);if(u.origin!==this.origin||u.username||u.password||u.search||u.hash||!u.pathname.startsWith(this.root)||!/^\/[A-Za-z0-9_.-]+\/(?:[A-Za-z0-9_.-]+\/(?:[A-Za-z0-9_.-]+)?)?$/.test(u.pathname)||u.pathname.split("/").some(p=>p==="."||p===".."))throw Error("Unsafe or unsupported CardDAV path.");return u.pathname;}
  async req(method,path,body,headers={}){const r=await fetch("/dav"+this.path(path),{method,headers:{Authorization:this.auth,"X-GC-Contacts":"1",...headers,"X-GC-DAV-Origin":this.origin},body,cache:"no-store",redirect:"error",credentials:"omit",signal:AbortSignal.timeout(30000)});if(r.status===412)throw new RevisionConflict();if(!r.ok)throw Error(r.status===401?"Sign-in failed. Check credentials.":"CardDAV request failed ("+r.status+").");return r;}
- async xml(method,path,body,depth){const r=await this.req(method,path,body,{"Content-Type":"application/xml; charset=utf-8",Depth:depth});if(r.status!==207)throw Error("Expected CardDAV multistatus.");const raw=await r.text();if(/<!\s*(DOCTYPE|ENTITY)/i.test(raw))throw Error("Unsupported XML declaration.");const x=new DOMParser().parseFromString(raw,"application/xml");if(x.querySelector("parsererror")||x.documentElement.namespaceURI!==DAV||x.documentElement.localName!=="multistatus")throw Error("Invalid CardDAV response.");return [...x.getElementsByTagNameNS(DAV,"response")].map(n=>{const p=[...n.getElementsByTagNameNS(DAV,"propstat")].find(p=>/\b200\b/.test(prop(p,DAV,"status")?.textContent||""));if(!p)throw Error("Incomplete CardDAV multistatus.");return {href:this.path(prop(n,DAV,"href").textContent),p};});}
- async books(){return (await this.xml("PROPFIND",this.root,'<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>',"1")).filter(x=>prop(x.p,CARD,"addressbook")).map(x=>({href:x.href,name:prop(x.p,DAV,"displayname")?.textContent||x.href}));}
+ async xml(method,path,body,depth){const r=await this.req(method,path,body,{"Content-Type":"application/xml; charset=utf-8",Depth:depth});if(r.status!==207)throw Error("Expected CardDAV multistatus.");const raw=await r.text();if(/<!\s*(DOCTYPE|ENTITY)/i.test(raw))throw Error("Unsupported XML declaration.");const x=new DOMParser().parseFromString(raw,"application/xml");if(x.querySelector("parsererror")||x.documentElement.namespaceURI!==DAV||x.documentElement.localName!=="multistatus")throw Error("Invalid CardDAV response.");return snapshotRows(x.documentElement,h=>this.path(h));}
+ async books(){return (await this.xml("PROPFIND",this.root,'<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>',"1")).filter(x=>{const t=prop(x.p,DAV,"resourcetype");return t&&prop(t,CARD,"addressbook");}).map(x=>({href:x.href,name:prop(x.p,DAV,"displayname")?.textContent||x.href}));}
  async createBook(name){if(!name.trim()||name.length>120)throw Error("Enter an address book name.");const href=this.root+crypto.randomUUID()+"/";await this.req("MKCOL",href,'<d:mkcol xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:set><d:prop><d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>'+escXml(name)+'</d:displayname></d:prop></d:set></d:mkcol>',{"Content-Type":"application/xml; charset=utf-8"});return href;}
  async list(book){return (await this.xml("REPORT",book,'<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><c:address-data/></d:prop><c:filter/></c:addressbook-query>',"1")).map(x=>{const raw=prop(x.p,CARD,"address-data")?.textContent,etag=prop(x.p,DAV,"getetag")?.textContent;if(!raw||!etag||!x.href.startsWith(book)||!x.href.endsWith(".vcf"))throw Error("Incomplete or out-of-book contact response.");return {...parse(raw),href:x.href,etag};});}
  async save(book,raw,old){const href=old?.href||book+crypto.randomUUID()+".vcf";if(!href.startsWith(book)||old&&!/^"[^"\r\n]+"$/.test(old.etag))throw Error("Missing safe revision.");await this.req("PUT",href,raw,{"Content-Type":"text/vcard; charset=utf-8",...(old?{"If-Match":old.etag}:{"If-None-Match":"*"})});}
