@@ -8,7 +8,7 @@
 
 It never contacts another Radicale, changes no network setting, and doesn't start by itself.
 """
-import argparse, base64, http.client, json, os, secrets, shutil, socket, subprocess, sys
+import argparse, base64, getpass, http.client, json, os, secrets, shutil, socket, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -152,7 +152,9 @@ def how(info):
   Password   {info['password']}
 
 Everyone in it is invented. Don't add real contacts.
-From your phone, if it can already use SSH to this computer: ssh -L {info['port']}:localhost:{info['port']} <this computer>""")
+That address works on this computer only. If it has no screen, or to use your phone, keep this running in a terminal
+on the other device, then open the same address there:
+  ssh -N -L {info['port']}:localhost:{info['port']} {getpass.getuser()}@{socket.gethostname()}""")
 
 def start(args):
     info = saved()

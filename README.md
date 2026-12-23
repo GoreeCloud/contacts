@@ -60,7 +60,7 @@ python3 practice/practice.py stop      # keeps your changes
 python3 practice/practice.py remove    # removes it with everything in it
 ```
 
-It opens at `http://localhost:8787`, on that computer only. It never contacts another Radicale, changes no network setting and doesn't start by itself. Setting it up needs about 1.2 GB of free memory for a few minutes. After that each of its two containers may use at most 128 MB.
+It opens at `http://localhost:8787`, on that computer only. If the computer has no screen, or to use your phone, `start` also shows the SSH command that opens the same address on another device you already use to reach it. It never contacts another Radicale, changes no network setting and doesn't start by itself. Setting it up needs about 1.2 GB of free memory for a few minutes. After that each of its two containers may use at most 128 MB.
 
 ## Layout
 

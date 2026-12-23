@@ -211,3 +211,10 @@ Local regression: 58 Android unit tests, 48 web unit tests, six gateway tests, f
 - Address books are now sorted by name. Radicale lists them in no fixed order, so a different book could open first each time.
 - Checks here: 80 web unit tests, 19 gateway, brand and practice tests, the full Chromium run, and the local mode in Chromium at two sizes with Radicale 3.9.5 (development source) as a plain program.
 - Hosted CI runs `tests/practice_check.py` with the real containers: 18 invented entries present, wrong password and wrong name refused, memory limits, read-only file systems, no root user, not reachable at the machine's network address, no way out for Radicale, changes kept over stop and start, and no container, volume, network, image or file left after remove.
+
+## Practice copy on a real computer (2026-12-23)
+
+- **Problem:** the first start on the home server failed on December 22 with `can't open file '/app/server/serve.py': Permission denied`, and removed itself again. That computer keeps new files private to their owner (umask 0077), the build copied those permissions, and the gateway runs as another user in the container. The pictures and styles of the web app would have failed next. Hosted CI has other defaults and could not see it.
+- **Workaround used then:** make the source files in that one copy readable.
+- **Fix:** the build makes the web app and the gateway readable itself, and stops with the file names if anything in the image is not. The CI check now takes away all shared permissions from the source before it builds, and loads every file that the page names.
+- The home server has no desktop, so nobody can open a browser on it. `start` and `status` now show the SSH command that opens the same address on another device.
