@@ -1,5 +1,7 @@
 // Standard simple TYPE labels. Complex imported properties are never rewritten.
 export const labelOptions=key=>key==="TEL"?["","CELL","HOME","WORK","FAX","PAGER"]:["","HOME","WORK"];
+// One number and one address can be the preferred one. Choosing it takes that from the others, except fields that are kept as they came.
+export const prefer=(rows,i,on)=>rows.map((r,j)=>j===i?{...r,preferred:on}:on&&r.preferred&&r.editable?{...r,preferred:false}:r);
 export const typeLabel=type=>({CELL:"Mobile",HOME:"Home",WORK:"Work",FAX:"Fax",PAGER:"Pager"})[type]||"Other";
 export function parseLabeled(raw,key,version,unfold,propertyKey,unesc){
  return unfold(raw||"").filter(l=>propertyKey(l)===key).map((line,source)=>{

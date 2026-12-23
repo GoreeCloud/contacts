@@ -7,7 +7,7 @@ import {unfold,key,values,labeledRows,nameParts} from "./cards.js";
 import {displayName} from "./names.js";
 import {normalized} from "./directory.js";
 import {cardPhoto,displayPhoto} from "./photo.js";
-import {labelOptions,typeLabel} from "./labeled.js";
+import {labelOptions,typeLabel,prefer} from "./labeled.js";
 import {eligible,transferPlan} from "./transfer.js";
 
 // The bar stays at the top while the page scrolls, so the way out and the main action are always in reach.
@@ -35,7 +35,7 @@ function LabeledEditor({card,kind,busy,onChange}){
  return <Part icon={isPhone?"phone":"mail"} title={label}><ul className="value-rows">{current.map((row,i)=><li key={i}>
   <label className="value"><span className="sr-only">{label}{current.length>1?" "+(i+1):""}</span><input value={row.value} disabled={busy||!row.editable} placeholder={isPhone?"Number":"Address"} onChange={e=>update(i,{value:e.target.value})} type={row.editable?isPhone?"tel":"text":"text"} inputMode={isPhone?"tel":"email"} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={500}/></label>
   {row.editable?<div className="value-options"><label><span className="sr-only">{isPhone?"Phone":"Email"} type</span><select value={row.type} disabled={busy} onChange={e=>update(i,{type:e.target.value})}>{labelOptions(kind).map(t=><option key={t} value={t}>{typeLabel(t)}</option>)}</select></label>
-  <label className="prefer"><input type="checkbox" checked={!!row.preferred} disabled={busy} onChange={e=>update(i,{preferred:e.target.checked})}/><Icon name="star" solid={!!row.preferred}/><span>Preferred<span className="sr-only"> {one}</span></span></label>
+  <label className="prefer"><input type="checkbox" checked={!!row.preferred} disabled={busy} onChange={e=>onChange(prefer(current,i,e.target.checked))}/><Icon name="star" solid={!!row.preferred}/><span>Preferred<span className="sr-only"> {one}</span></span></label>
   {rows.length>0&&<IconButton icon="trash" label={"Remove "+one} disabled={busy} onClick={()=>onChange(current.filter((_,j)=>i!==j))}/>}</div>:<small>Advanced imported field. Kept as it is.</small>}
  </li>)}</ul><AddButton disabled={busy||current.filter(r=>r.source==null).length>=40} onClick={()=>onChange([...current,{value:"",type:"",source:null,editable:true}])}>Add {isPhone?"phone number":"email address"}</AddButton></Part>;
 }
