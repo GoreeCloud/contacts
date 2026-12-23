@@ -9,12 +9,12 @@ export function readBatch(bytes){
    if(current===null){if(line.trim())throw Error("Unsupported content outside vCard.");continue;}
    current.push(line);
    if(line.toUpperCase()!=="END:VCARD")continue;
-   if(cards.length>=BULK_COUNT)throw Error("Unsupported import: maximum 50 contacts.");
+   if(cards.length>=BULK_COUNT)throw Error("This file has more than 50 contacts. Import at most 50 at a time.");
    const card=readCard(encoder.encode(current.join("\r\n")+"\r\n"));current=null;
    if(uids.has(card.uid))throw Error("Unsupported file: repeated UID in import.");
    uids.add(card.uid);cards.push(card);
  }
- if(current||!cards.length)throw Error("Unsupported incomplete or empty vCard file.");
+ if(current||!cards.length)throw Error("This is not a contacts file, or it is damaged.");
  if(cards.reduce((n,c)=>n+encoder.encode(c.raw).length,0)>BULK_LIMIT)throw Error("Unsupported normalized import size.");
  return cards;
 }
@@ -33,6 +33,8 @@ export async function executeBatch(cards,existing,write){
  }
  return {added,skipped:plan.skipped.length,uncertain:0,notAttempted:0};
 }
+// An interrupted change may have arrived after all, so it is never called failed.
+export const outcome=(done,same,unsure,verb,rest)=>(unsure?"Stopped: ":"Done: ")+[done,same,unsure&&unsure+" may not have been "+verb,rest&&rest+" not tried"].filter(Boolean).join(", ")+"."+(unsure?" Refresh to see what arrived before you try again.":"");
 export function batchSummary(r){
- return "Import: "+r.added+" confirmed added, "+r.skipped+" existing UID skipped, "+r.uncertain+" unconfirmed, "+r.notAttempted+" not attempted."+ (r.uncertain?" Refresh before retrying; the interrupted write may have succeeded.":"");
+ return outcome(r.added+" added",r.skipped&&r.skipped+" already here",r.uncertain,"added",r.notAttempted);
 }

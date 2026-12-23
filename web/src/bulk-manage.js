@@ -1,3 +1,4 @@
+import {outcome} from "./bulk.js";
 export const MANAGE_LIMIT=25;
 export const manageActions=[["favorite","Add to favorites"],["unfavorite","Remove from favorites"],["archive","Archive contacts"],["unarchive","Restore archived contacts"],["restore","Restore from Trash"]];
 export function manageEligible(c,action){return !!c&&!c.group&&!!c.uid&&!!c.href&&(action==="restore"?!!c.trashed:action==="unarchive"?!!c.archived&&!c.trashed:!c.archived&&!c.trashed&&["favorite","unfavorite","archive"].includes(action));}
@@ -18,4 +19,4 @@ export async function executeManage(plan,write){
  for(const item of pending){try{await write(item);}catch{return {changed,skipped,unconfirmed:1,notAttempted:pending.length-changed-1};}changed++;}
  return {changed,skipped,unconfirmed:0,notAttempted:0};
 }
-export const manageSummary=r=>r.changed+" confirmed changed, "+r.skipped+" already set, "+r.unconfirmed+" unconfirmed, "+r.notAttempted+" not attempted.";
+export const manageSummary=r=>outcome(r.changed+" changed",r.skipped&&r.skipped+" already set",r.unconfirmed,"changed",r.notAttempted);

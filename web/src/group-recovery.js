@@ -27,9 +27,9 @@ export function previewGroups(groups,fresh){
  for(const c of fresh){if(!byUid.has(c.uid))byUid.set(c.uid,[]);byUid.get(c.uid).push(c);hrefCounts.set(c.href,(hrefCounts.get(c.href)||0)+1);}
  return groups.map(g=>{
   const group=parseGroup(g.raw);
-  if(byUid.has(group.uid))return {group,members:[],status:"Skip existing UID",ready:false};
+  if(byUid.has(group.uid))return {group,members:[],status:"Already here",ready:false};
   const members=group.members.map(id=>{const matches=byUid.get(id)||[],c=matches[0];return matches.length===1&&eligible(c)&&strongTag.test(c.etag||"")&&hrefCounts.get(c.href)===1&&memberIdentity(c,id)?c:null;});
-  if(members.some(c=>!c))return {group,members:[],status:"Blocked: missing, ambiguous, inactive or unverified members",ready:false};
+  if(members.some(c=>!c))return {group,members:[],status:"Can't be restored yet: someone in it is missing, archived or in Trash here",ready:false};
   return {group,members,status:"Ready",ready:true};
  });
 }
