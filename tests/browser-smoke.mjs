@@ -64,9 +64,9 @@ try{
  let pages;for(let i=0;i<100;i++){try{pages=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)})).json();if(pages.some(x=>x.type==='page'))break;}catch{}await pause(100);}if(!pages?.some(x=>x.type==='page'))throw Error('No DevTools page available.');
  socket=new WebSocket(pages.find(x=>x.type==='page').webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true})});
- let next=0, autoConfirm=false;const pending=new Map();
+ let next=0;const pending=new Map();
  function cdp(method,params={}){const id=++next;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});}
- socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result);}if(m.method==='Page.javascriptDialogOpening')cdp('Page.handleJavaScriptDialog',{accept:autoConfirm}).catch(()=>{});});
+ socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result);}if(m.method==='Page.javascriptDialogOpening')cdp('Page.handleJavaScriptDialog',{accept:true}).catch(()=>{});});
  async function js(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
  async function wait(expression){for(let i=0;i<100;i++){try{if(await js(expression))return;}catch(e){if(!/Execution context was destroyed|Cannot find context/i.test(e.message))throw e;}await pause(100);}throw Error('Timed out: '+expression);}
  // Controls are found the way a person finds them: by accessible name, visible, and inside a menu only after opening it.
@@ -80,6 +80,9 @@ try{
  const view=async(text='')=>{await wait('[...document.querySelectorAll(".entry")].some(e=>!e.disabled&&e.textContent.includes('+JSON.stringify(text)+'))');await js('[...document.querySelectorAll(".entry")].find(e=>e.textContent.includes('+JSON.stringify(text)+')).click()');};
  // A row opens the read-only person or group first; editing is a second, explicit step.
  const edit=async text=>{await view(text);await wait('!!document.querySelector(".person")');await click('Edit');await wait('!!document.querySelector("form.editor")');};
+ // The app asks in its own box. answers(true|false) presses the matching button from then on; answers(null) leaves the box open.
+ const ASKED='document.querySelectorAll("dialog.question").length';
+ const answers=v=>js('(()=>{window.reply='+v+';if(window.replies)return true;window.replies=[];new MutationObserver(()=>{const d=document.querySelector("dialog.question[open]");if(!d||window.reply===null||d.dataset.done)return;d.dataset.done=1;const b=[...d.querySelectorAll("button")];replies.push(d.querySelector("h2").textContent);setTimeout(()=>b[window.reply?1:0].click(),30)}).observe(document,{subtree:true,childList:true,attributes:true});return true})()');
  const has=s=>'!!document.body&&document.body.innerText.includes('+JSON.stringify(s)+')';
  await cdp('Page.enable');await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:download});
  await cdp('Page.navigate',{url:origin});await wait(has('Connect to your address books'));
@@ -116,8 +119,8 @@ try{
  const group=[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.match(group.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:/);
  await click('Synthetic Group');await wait(has('Synthetic Contact'));
  await click('Everyone');await edit();await input('Name','Updated Contact');await click('Save');await wait(has('Updated Contact'));
- const before=reports;autoConfirm=false;await click('Export address book');await wait('!document.querySelector("[role=status]")');assert.equal((await fs.readdir(download)).length,0);assert.ok(reports>before);
- autoConfirm=true;await click('Export address book');await wait(has('Export prepared'));
+ const before=reports;await answers(false);await click('Export address book');await wait(ASKED+'===0&&!document.querySelector("[role=status]")');await pause(200);assert.equal((await fs.readdir(download)).length,0);assert.equal(reports,before);
+ await answers(true);await click('Export address book');await wait(has('Export prepared'));
  let file;for(let i=0;i<100;i++){file=(await fs.readdir(download)).find(x=>x.endsWith('.vcf'));if(file)break;await pause(100);}
  assert.ok(file);const data=await fs.readFile(path.join(download,file),'utf8');assert.equal(data.match(/BEGIN:VCARD/g).length,2);assert.match(data,/Updated Contact/);assert.match(data,/X-ADDRESSBOOKSERVER-MEMBER/);
  await click('Settings');await click('Encrypted backup');await input('Backup passphrase','fixture-backup-only');await input('Confirm backup passphrase','mismatch-passphrase');
@@ -151,7 +154,7 @@ try{
  assert.match(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED:TRUE/);assert.equal(group.raw,[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group')).raw);
  await click('Trash');await wait(has('Updated Contact'));await view();await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry")&&!document.querySelector("[role=status]")');assert.doesNotMatch(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED/);
  await view();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');await click('Trash');await wait(has('Updated Contact'));await view();
- autoConfirm=false;await click('Delete permanently');assert.equal(cards.size,2);autoConfirm=true;await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);await click('Everyone');
+ await answers(false);await click('Delete permanently');await pause(300);assert.equal(cards.size,2);await answers(true);await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);await click('Everyone');
  await click('Settings');await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 person is missing from Fixture book. 0 already here.'));
  assert.equal(cards.size,1);await click('Close backup');assert.equal(cards.size,1);
  await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 person is missing from Fixture book. 0 already here.'));await click('Restore missing people');await wait(has('Done: 1 added'));assert.equal(cards.size,2);
@@ -337,9 +340,16 @@ try{
  // An unsaved draft is never lost without asking: not by Cancel, not by the browser's Back button.
  const NARROW={width:390,height:800,deviceScaleFactor:1,mobile:false},WIDE={width:1280,height:900,deviceScaleFactor:1,mobile:false};
  const kept='[...document.querySelectorAll("input")].some(e=>e.value==="Unsaved name")';
- await click('Everyone');await edit('New Batch');await wait('document.activeElement.textContent==="Edit contact"');await input('Name','Unsaved name');autoConfirm=false;
+ await click('Everyone');await edit('New Batch');await wait('document.activeElement.textContent==="Edit contact"');await input('Name','Unsaved name');await answers(false);
  await click('Cancel');assert.ok(await js(kept));await js('history.back()');await pause(300);assert.ok(await js(kept));
- autoConfirm=true;await js('history.back()');await wait('!document.querySelector(".editor")');assert.ok(!await js(has('Unsaved name')));
+ await answers(true);await js('history.back()');await wait('!document.querySelector(".editor")');assert.ok(!await js(has('Unsaved name')));
+ // The box: named, "no" first and focused, and Escape, the browser's Back and a click beside it all mean no.
+ await answers(null);
+ for(const no of [()=>cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27}),()=>js('history.back()'),()=>js('document.querySelector("dialog.question").click()'),()=>click('Cancel')]){
+  await click('Move to Trash');await wait(ASKED+'===1');
+  assert.deepEqual(await js('(()=>{const d=document.querySelector("dialog.question");return [d.matches(":modal"),document.getElementById(d.getAttribute("aria-labelledby")).textContent,document.activeElement.textContent,!!document.getElementById(d.getAttribute("aria-describedby")).textContent]})()'),[true,'Move New Batch to Trash?','Cancel',true]);
+  await no();await wait(ASKED+'===0');await pause(150);assert.ok(await js('!!document.querySelector(".person")&&document.activeElement!==document.body'));}
+ assert.ok(![...cards.values()].some(c=>c.raw.includes('UID:bulk-new')&&c.raw.includes('TRASHED')));await answers(true);
  // On a phone, Back goes from editing to the person, then to the list, and only then would leave.
  await cdp('Emulation.setDeviceMetricsOverride',NARROW);await wait('document.querySelector(".person").checkVisibility()');await click('Edit');await wait('!!document.querySelector("form.editor")');
  await js('history.back()');await wait('!document.querySelector(".editor")&&document.querySelector(".person").checkVisibility()');await js('history.back()');await wait('!document.querySelector(".person")&&document.querySelector(".list-pane").checkVisibility()');
@@ -371,7 +381,7 @@ try{
  // Another app's file name, with a space, "@" and an accent and no ending, opens, saves and deletes like any other.
  const odd='/fixture/book/Zo%C3%AB%20Odd%40home';cards.set(odd,{raw:'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:odd-name\r\nFN:Zoë Odd\r\nEND:VCARD\r\n',tag:'"odd"'});
  await click('Everyone');await click('Refresh');await view('Zoë Odd');await click('Add to favorites');await wait('!!document.querySelector("[aria-label=\'Remove from favorites\']")&&!document.querySelector("[role=status]")');assert.match(cards.get(odd).raw,/X-GOREECLOUD-FAVORITE:TRUE/);
- await click('Move to Trash');await wait('!document.querySelector(".person")&&!document.querySelector("[role=status]")');await click('Trash');await view('Zoë Odd');autoConfirm=true;await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.ok(!cards.has(odd));await click('Everyone');
+ await click('Move to Trash');await wait('!document.querySelector(".person")&&!document.querySelector("[role=status]")');await click('Trash');await view('Zoë Odd');await answers(true);await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.ok(!cards.has(odd));await click('Everyone');
  // Control the clock and scheduled tick only in the synthetic test document.
  await cdp('Page.bringToFront');
  await js('(()=>{window.fixtureTimers=new Map();window.fixtureNow=Date.now;window.fixtureSetInterval=window.setInterval;window.fixtureClearInterval=window.clearInterval;window.setInterval=(fn,ms,...args)=>{if(ms!==5000)return window.fixtureSetInterval(fn,ms,...args);const id=window.fixtureSetInterval(()=>{},2147483647);window.fixtureTimers.set(id,fn);return id};window.clearInterval=id=>{window.fixtureTimers.delete(id);return window.fixtureClearInterval(id)};return true})()');

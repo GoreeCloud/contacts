@@ -255,3 +255,12 @@ On the phone, a backup was opened again with everyone recognized, and a contact 
 
 - The recovery screen lists people by name, says "Nobody is missing" when that is so, and shows the restore button and its limits only when they matter.
 - Results, questions and the most likely import errors no longer use words such as vCard, UID, CardDAV or Radicale. A change that was interrupted is still never called failed. What the app does did not change.
+
+## Questions in the app's own style (2026-12-23)
+
+The browser's own question boxes are replaced by the dialog of GoreeCloud UI: moving to Trash, deleting for good, deleting a group, discarding changes, signing out with unsaved changes, and exporting.
+
+- The safe answer comes first and has the focus. Escape, the browser's Back and a click beside the box mean no, and the focus returns to where it was. The Chromium run checks each of these, and that nothing was changed after a no.
+- Export asks before it reads the address book. It used to read it first.
+- Automatic updates of the list wait while a question is open.
+- One box stays the browser's: when the page itself is closed with unsaved changes, browsers allow only their own.

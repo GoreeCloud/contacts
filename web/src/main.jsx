@@ -14,7 +14,7 @@ import {readCard,IMPORT_LIMIT} from "./import.js";
 import {readBatch,BULK_LIMIT,planBatch,batchSummary} from "./bulk.js";
 import {shareCard,shareDefaults} from "./share.js";
 import {selectPhoto} from "./photo.js";
-import {Avatar,Icon,IconButton,Menu} from "./ui.jsx";
+import {Avatar,Icon,IconButton,Menu,Question} from "./ui.jsx";
 import {PersonView} from "./person.jsx";
 import {Editor,Switch} from "./editor.jsx";
 import {About,BackupPanel,BatchPreview,ImportPreview,ManagePanel,RecoveryPanel,TrashedContact} from "./panels.jsx";
@@ -23,6 +23,10 @@ function App(){
  const [client,C]=S(null),[books,B]=S([]),[book,K]=S(""),[cards,A]=S([]),[search,Q]=S(""),[filter,F]=S("all"),[edit,E]=S(null),[draft,D]=S(null),[msg,M]=S(""),[busy,U]=S(false),[newBook,N]=S("");
  const [read,SetRead]=S(initialRead),[autoRefresh,AutoRefresh]=S(false),[manage,Manage]=S(null);
  const inFlight=useRef(false);
+ // One question at a time. The answer to an earlier one that is still open is no.
+ const [question,SetQuestion]=S(null),passBack=useRef(false);
+ const ask=q=>new Promise(done=>{question?.done(false);SetQuestion({...q,done});});
+ function answer(ok){SetQuestion(null);question?.done(ok);}
  // undefined while asking, null when the web app's server does not say: then the person types it.
  const [server,Server]=S(undefined);
  useEffect(()=>{knownServer().then(Server);},[]);
@@ -34,16 +38,16 @@ function App(){
  async function work(fn){if(inFlight.current)return;inFlight.current=true;U(true);M("");try{await fn()}catch(e){M(e.message||"Request failed. Refresh before retrying.")}finally{inFlight.current=false;U(false)}}
  async function load(c,b,keep=false){if(!keep||book!==b)A([]);K(b);SetRead(r=>startRead(r,b));if(b)try{A(await c.list(b));const now=Date.now();SetRead(r=>finishRead(r,now));}catch(e){A([]);SetRead(failRead);throw e;}}
  useEffect(()=>{
-   if(!autoRefresh||!client||!book||busy||settings||draft||incoming||batch||manage||search||read.phase!=="ready")return;
+   if(!autoRefresh||!client||!book||busy||question||settings||draft||incoming||batch||manage||search||read.phase!=="ready")return;
    const tick=()=>{
      if(document.visibilityState!=="visible"||!document.hasFocus()||document.activeElement?.matches("input,textarea,select,[contenteditable=true]")||inFlight.current||!autoDue(read,Date.now()))return;
      work(()=>load(client,book,true));
    };
    const timer=setInterval(tick,5000);
    return()=>clearInterval(timer);
- },[autoRefresh,client,book,busy,settings,draft,incoming,batch,manage,search,read]);
+ },[autoRefresh,client,book,busy,!!question,settings,draft,incoming,batch,manage,search,read]);
  async function login(e){e.preventDefault();let form=e.currentTarget;let data=new FormData(form);await work(async()=>{const c=new Dav(server||typedOrigin(data.get("server")),data.get("username"),data.get("password"));form.elements.password.value="";let b=await c.books();B(b);C(c);await load(c,b[0]?.href||"")});}
- async function downloadBook(){await work(async()=>{const fresh=await client.list(book);const payload=exportBook(fresh);if(!confirm("Export "+fresh.length+" vCards from this address book, including groups, Trash and private fields? The downloaded file is unencrypted. Your browser controls the destination."))return;const url=URL.createObjectURL(new Blob([payload],{type:"text/vcard;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="GoreeCloud-Contacts.vcf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);M("Export prepared. Keep the downloaded file private.");});}
+ async function downloadBook(){if(!await ask({title:"Export "+(bookName||"this address book")+"?",text:"The file holds everyone in it, with groups, archived people, Trash and private notes. Anyone who gets the file can read it.",yes:"Export"}))return;await work(async()=>{const fresh=await client.list(book);const payload=exportBook(fresh);const url=URL.createObjectURL(new Blob([payload],{type:"text/vcard;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="GoreeCloud-Contacts.vcf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);M("Export prepared. Keep the downloaded file private.");});}
  async function downloadEncrypted(password){await work(async()=>{const fresh=await client.list(book);const payload=await encryptedBook(fresh,password);try{const url=URL.createObjectURL(new Blob([payload],{type:"application/octet-stream"}));const a=document.createElement("a");a.href=url;a.download="GoreeCloud-Contacts.gccbackup";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);M("Encrypted backup prepared. Keep your passphrase separately.");}finally{payload.fill(0);}});}
  async function previewRecovery(file,password,show){await work(async()=>{if(file.size<49||file.size>MAX_FILE)throw Error("Unsupported backup size.");const bytes=new Uint8Array(await file.arrayBuffer());let data;try{data=await unlockBackup(bytes,password);}finally{bytes.fill(0);}const fresh=await client.list(book);show({data,plan:planBatch(data.contacts,fresh),groupPlans:previewGroups(data.groupCards,fresh)});});}
  async function restoreMissing(ready){await work(async()=>{if(!withinRecoveryLimits(ready))throw Error("Unsupported recovery size.");const result=await client.importBatch(book,ready);const summary=batchSummary(result);F("all");Mode("any");Q("");try{await load(client,book);M(summary);}catch{M(summary+" The list couldn't be updated. Refresh to see the result.");}});}
@@ -65,35 +69,40 @@ function App(){
  function back(){const row=visible.findIndex(c=>c===selected);Person(null);SetShare(null);opened.current=row;}
  function move(e){if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;const rows=[...e.currentTarget.querySelectorAll(".entry:not(:disabled)")],at=rows.indexOf(document.activeElement);const next=rows[at+(e.key==="ArrowDown"?1:-1)];if(at>=0&&next){e.preventDefault();next.focus();}}
  async function put(card,changes){await work(async()=>{await client.save(book,makeCard({...card,...changes},card),card);await load(client,book,true);});}
- function trash(card){if(confirm("Move this contact to Trash? Other contacts apps may still show it."))put(card,{trashed:true});}
+ const toTrash=card=>ask({title:"Move "+card.name+" to Trash?",text:"You can bring them back from Trash. Other contacts apps may still show them.",yes:"Move to Trash"});
+ async function trash(card){if(await toTrash(card))put(card,{trashed:true});}
  const dirty=!!draft&&JSON.stringify(draft)!==baseline.current;
- function leave(){if(dirty&&!confirm("Discard your changes?"))return false;opened.current="edited";D(null);E(null);Conflict(null);SetShare(null);return true;}
+ const discard=()=>ask({title:"Discard your changes?",text:"What you changed here is not saved yet.",yes:"Discard",no:"Keep editing",danger:true});
+ async function leave(){if(dirty&&!await discard())return false;opened.current="edited";D(null);E(null);Conflict(null);SetShare(null);return true;}
  async function saveDraft(){await work(async()=>{if(conflict)return;const saved=makeCard(draft,edit);try{await client.save(book,saved,edit);}catch(e){if(!(e instanceof RevisionConflict)||!edit)throw e;Conflict({checked:false,latest:null});return;}if(!draft.group&&draft.archived!==!!edit?.archived){F(draft.archived?"archive":"all");Mode("any");Q("");}opened.current="edited";Person(edit?.href||values(saved,"UID")[0]);D(null);E(null);SetShare(null);await load(client,book,true)});}
  async function checkServer(){await work(async()=>{const fresh=await client.list(book);const matches=fresh.filter(c=>c.href===edit.href&&c.uid===edit.uid&&c.group===edit.group&&!c.trashed&&c.etag);Conflict({checked:true,latest:matches.length===1?matches[0]:null});});}
  async function transfer(source,target,destination){await work(async()=>{const latest=await client.list(book),a=verifyTransfer(source,latest),b=target?verifyTransfer(target,latest):null;const plan=transferPlan(a,b);const confirmedBook=b?book:verifyDestination(destination,await client.books());await client.save(confirmedBook,makeCard(plan.data,b),b);D(null);E(null);SetShare(null);F("all");Mode("any");Q("");await load(client,book);M(b?"Contact methods combined. Source retained.":confirmedBook===book?"Contact copy created.":"Contact copy created in destination address book.")});}
- function removeEdited(){if(!confirm(edit.group?"Delete this group for good? The people in it stay.":"Move this contact to Trash? Other contacts apps may still show it."))return;work(async()=>{if(edit.group)await client.remove(book,edit);else await client.save(book,makeCard({...edit,trashed:true},edit),edit);D(null);E(null);SetShare(null);await load(client,book)});}
+ async function removeEdited(){if(!await(edit.group?ask({title:"Delete the group "+edit.name+"?",text:"The people in it stay. You can't undo this.",yes:"Delete group",danger:true}):toTrash(edit)))return;work(async()=>{if(edit.group)await client.remove(book,edit);else await client.save(book,makeCard({...edit,trashed:true},edit),edit);D(null);E(null);SetShare(null);await load(client,book)});}
  function restoreTrashed(){work(async()=>{await client.save(book,makeCard({...edit,trashed:false},edit),edit);D(null);E(null);F(edit.archived?"archive":"all");Mode("any");Q("");await load(client,book)});}
- function deleteTrashed(){if(confirm("Delete this contact for good? You can't undo this."))work(async()=>{await client.remove(book,edit);D(null);E(null);await load(client,book)});}
+ async function deleteTrashed(){if(await ask({title:"Delete "+edit.name+" for good?",text:"You can't undo this.",yes:"Delete",danger:true}))work(async()=>{await client.remove(book,edit);D(null);E(null);await load(client,book)});}
  const shareFor=card=>({onStart:()=>SetShare({...shareDefaults}),onChange:SetShare,onSave:()=>saveShare(card),onCancel:()=>SetShare(null)});
  // Closing the page or going back must not lose an unsaved draft without asking.
  useEffect(()=>{if(!dirty)return;const ask=e=>e.preventDefault();window.addEventListener("beforeunload",ask);return()=>window.removeEventListener("beforeunload",ask);},[dirty]);
  // The browser's Back button closes what is open before it leaves the app. The history entry holds no contact data.
- const phone=()=>window.matchMedia("(max-width: 719px)").matches,layers=client?[draft,incoming,batch,manage,settings,selected&&phone(),parent&&phone()].filter(Boolean).length:0,layer=layers>0;
+ const phone=()=>window.matchMedia("(max-width: 719px)").matches,layers=client?[question,draft,incoming,batch,manage,settings,selected&&phone(),parent&&phone()].filter(Boolean).length:0,layer=layers>0;
  useEffect(()=>{if(layer&&!history.state?.contactsLayer)history.pushState({contactsLayer:true},"");},[!!layer]);
  useEffect(()=>{
   const close=()=>{
+   if(passBack.current){passBack.current=false;return;}
    if(!layer)return;
    const again=()=>history.pushState({contactsLayer:true},"");
+   if(question){again();answer(false);return;}
    if(busy){again();return;}
-   if(draft&&!leave()){again();return;}
+   // The page stays until the question is answered. After "Discard", its entry in the history goes too.
+   if(draft&&dirty){again();leave().then(left=>{if(left&&layers===1){passBack.current=true;history.back();}});return;}
    if(layers>1)again();
-   if(draft)return;
+   if(draft){leave();return;}
    if(incoming)I(null);else if(batch)SetBatch(null);else if(manage)Manage(null);else if(settings)SetSettings(false);
    else if(selected)back();else go(parent);
   };
   window.addEventListener("popstate",close);return()=>window.removeEventListener("popstate",close);
  });
- function signOut(){if(dirty&&!confirm("Discard your changes?"))return;SetSettings(false);C(null);A([]);B([]);K("");SetRead(initialRead());AutoRefresh(false);Manage(null);Conflict(null);D(null);E(null);SetShare(null);M("");Q("");F("all");Mode("any");Sort("name");I(null);SetBatch(null);Person(null);Theme("auto");ShowPhotos(true);ShowDetails(true);Compact(false);}
+ async function signOut(){if(dirty&&!await discard())return;SetSettings(false);C(null);A([]);B([]);K("");SetRead(initialRead());AutoRefresh(false);Manage(null);Conflict(null);D(null);E(null);SetShare(null);M("");Q("");F("all");Mode("any");Sort("name");I(null);SetBatch(null);Person(null);Theme("auto");ShowPhotos(true);ShowDetails(true);Compact(false);}
  // On a phone the list and the person are separate pages, so keyboard and screen-reader focus follows the page.
  useEffect(()=>{
   const from=opened.current;opened.current=null;
@@ -159,6 +168,6 @@ function App(){
  {batch&&<BatchPreview batch={batch} bookName={books.find(b=>b.href===batch.book)?.name||batch.book} busy={busy} heading={heading} onConfirm={confirmBatch} onCancel={()=>SetBatch(null)}/>}
  {incoming&&<ImportPreview card={incoming.card} bookName={bookName||book} busy={busy} heading={heading} onConfirm={confirmImport} onCancel={()=>I(null)}/>}
  {draft&&(edit?.trashed&&!edit.group?<TrashedContact card={edit} busy={busy} heading={heading} onRestore={restoreTrashed} onCancel={leave} onDelete={deleteTrashed}/>
-  :<Editor draft={draft} edit={edit} contacts={[...contacts].sort(byName)} cards={cards} books={books} book={book} busy={busy} conflict={conflict} share={share} shareProps={shareFor(edit)} heading={heading} change={change} onSubmit={saveDraft} onCancel={leave} onCheck={checkServer} onLoadLatest={()=>{start(conflict.latest);M("Server version loaded. Review and edit again.")}} onPhoto={e=>{const file=e.target.files?.[0];e.target.value="";if(file)work(async()=>change("photoEdit",await selectPhoto(file)))}} onTransfer={transfer} onRemove={removeEdited}/>)}</div></div>}</main>
+  :<Editor draft={draft} edit={edit} contacts={[...contacts].sort(byName)} cards={cards} books={books} book={book} busy={busy} conflict={conflict} share={share} shareProps={shareFor(edit)} heading={heading} change={change} onSubmit={saveDraft} onCancel={leave} onCheck={checkServer} onLoadLatest={()=>{start(conflict.latest);M("Server version loaded. Review and edit again.")}} onPhoto={e=>{const file=e.target.files?.[0];e.target.value="";if(file)work(async()=>change("photoEdit",await selectPhoto(file)))}} onTransfer={transfer} onRemove={removeEdited}/>)}</div></div>}{question&&<Question key={question.title} {...question} onAnswer={answer}/>}</main>
 }
 createRoot(document.getElementById("root")).render(<App/>);
