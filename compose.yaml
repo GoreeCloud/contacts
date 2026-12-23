@@ -6,6 +6,8 @@ services:
       dockerfile: Dockerfile
     environment:
       GC_CONTACTS_CONTAINER: "1"
+      GC_CONTACTS_UPSTREAM: ${GC_CONTACTS_UPSTREAM:?Set your own HTTPS CardDAV origin}
+      GC_CONTACTS_PUBLIC_ORIGIN: ${GC_CONTACTS_PUBLIC_ORIGIN:?Set your own HTTPS web origin}
       PORT: "8787"
     read_only: true
     cap_drop: [ALL]

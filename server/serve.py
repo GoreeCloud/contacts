@@ -9,14 +9,26 @@ import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-HOST = "radicale.goreecloud.com"
+def configured_origin(value):
+    """Canonical HTTPS DNS origin, with optional non-default TCP port."""
+    match = re.fullmatch(r"https://([A-Za-z0-9.-]{1,253})(?::([0-9]{1,5}))?/?", value)
+    if not match or not all(re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", part)
+                            for part in match[1].split(".")):
+        raise ValueError("Explicit HTTPS origin required")
+    port = int(match[2]) if match[2] else 443
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid HTTPS port")
+    host = match[1].lower()
+    if not re.search(r"[a-z]", host.split(".")[-1]):
+        raise ValueError("DNS hostname required")
+    return "https://" + host + (":" + str(port) if port != 443 else ""), host, port
 ROOT = Path(__file__).resolve().parents[1] / "web" / "dist"
 LIMIT = 16 * 1024 * 1024
 REQUEST_LIMIT = 1024 * 1024
 XML_LIMIT = 64 * 1024
 PATH = re.compile(r"/dav/([A-Za-z0-9_.-]{1,80})/(?:[A-Za-z0-9_.-]{1,200}/(?:[A-Za-z0-9_.-]{1,200})?)?\Z")
 METHODS = {"PROPFIND", "REPORT", "MKCOL", "PUT", "DELETE"}
-SENSITIVE_HEADERS = ("Authorization", "X-GC-Contacts", "Sec-Fetch-Site", "Origin",
+SENSITIVE_HEADERS = ("Authorization", "X-GC-Contacts", "X-GC-DAV-Origin", "Sec-Fetch-Site", "Origin",
                      "Content-Length", "Content-Type", "Transfer-Encoding",
                      "If-Match", "If-None-Match", "Depth")
 
@@ -44,6 +56,8 @@ class BoundedServer(ThreadingHTTPServer):
     request_queue_size = 16
 
     def __init__(self, address, handler, workers=16):
+        self.upstream_origin, self.upstream_host, self.upstream_port = configured_origin(os.environ.get("GC_CONTACTS_UPSTREAM", ""))
+        self.public_origin, _, _ = configured_origin(os.environ.get("GC_CONTACTS_PUBLIC_ORIGIN", ""))
         self.slots = threading.BoundedSemaphore(workers)
         super().__init__(address, handler)
 
@@ -135,7 +149,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(403)
             return
         origin = self.headers.get("Origin")
-        if origin and origin not in ("https://contacts.goreecloud.com", f"http://127.0.0.1:{self.server.server_port}"):
+        if (self.headers.get("X-GC-DAV-Origin") != self.server.upstream_origin or
+                (origin is not None and origin != self.server.public_origin)):
             self.send_error(403)
             return
         if self.headers.get("Transfer-Encoding") or self.headers.get("Expect"):
@@ -179,7 +194,7 @@ class Handler(SimpleHTTPRequestHandler):
             if self.command in ("PROPFIND", "REPORT", "MKCOL") and (b"\0" in body or re.search(rb"<!\s*(DOCTYPE|ENTITY)", body, re.I)):
                 self.send_error(400)
                 return
-            conn = http.client.HTTPSConnection(HOST, timeout=25)
+            conn = http.client.HTTPSConnection(self.server.upstream_host, self.server.upstream_port, timeout=25)
             conn.request(self.command, self.path[4:], body=body, headers=headers)
             r = conn.getresponse()
             if 300 <= r.status < 400:
