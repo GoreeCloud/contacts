@@ -62,7 +62,9 @@ button.danger{color:var(--gc-negative)}
 .tint-0{--tint:var(--sea)}.tint-1{--tint:var(--coral)}.tint-2{--tint:var(--plum)}.tint-3{--tint:var(--amber)}.tint-4{--tint:var(--leaf)}.tint-5{--tint:var(--rose)}
 
 /* The frame: a floating rail, the list, and one person */
-.signed-in{height:100dvh;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+/* Only the panes scroll, never the page. Each pane holds its own hidden labels, which would otherwise stick out and make the page scroll. */
+.list-scroll,.pane,.settings-panel{position:relative}
+.signed-in{position:relative;overflow:clip;height:100dvh;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
 .identity{display:flex;align-items:center;gap:var(--gc-space-3)}
 .identity h1{font-size:1.125rem;letter-spacing:-.02em}
 .brand-icon{flex:none}
@@ -295,7 +297,7 @@ legend+*{clear:both}
 }
 /* On a phone the list and the person are two pages, with a floating bar under the list. */
 @media(max-width:719px){
- .signed-in{position:relative;grid-template-columns:minmax(0,1fr)}
+ .signed-in{grid-template-columns:minmax(0,1fr)}
  .rail{display:none}
  .notice,.workspace,.settings-panel{grid-column:1}
  .workspace{grid-template-columns:minmax(0,1fr)}
