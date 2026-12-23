@@ -229,3 +229,7 @@ The founder opened the practice copy in Firefox on Android, through SSH. Lists, 
 - **The sign-in asked for a server name that can only have one value.** The gateway now names its server at `/server.json`, and the app shows it. The app still sends it with every request and the gateway still compares it. If the gateway does not name one, the app asks as before. Anyone who can open the page can read this server name.
 - **A lost connection showed the browser's own technical words.** It now says what happened and what to do, and does not call a change failed when that is unknown.
 - `practice.py update` builds a newer version and keeps the contacts and the password.
+
+## The page stays in place (2026-12-23)
+
+With the bar visible, the phone showed the whole page moved up: title and search cut off, and a gap under the bar. The hidden "Favorite" label of a contact far down the list was not held by the list, so it stuck out below the window and made the page itself scroll, in every browser and size. Each pane now holds its own hidden labels, and the page clips at its edge. The Chromium run adds 26 favorites and checks on a phone and a wide window that only the list scrolls. It fails with the styles from before.
