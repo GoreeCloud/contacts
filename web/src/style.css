@@ -266,6 +266,14 @@ legend+*{clear:both}
 .links a:hover{text-decoration:underline}
 .links .icon{width:18px;height:18px;color:var(--gc-text-soft)}
 
+/* Questions */
+.question{max-inline-size:min(420px,calc(100vw - 32px));padding:0}
+.question>div{padding:var(--gc-space-6)}
+.question p{margin-top:var(--gc-space-2);color:var(--gc-text-soft);overflow-wrap:anywhere}
+.question h2{overflow-wrap:anywhere}
+.question .negative{background:var(--gc-negative);color:var(--gc-on-negative)}
+.question[open]{animation:appear var(--gc-motion-fast)}
+
 /* Signing in */
 .signed-out{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:1fr auto auto 1fr}
 .signed-out>*{grid-column:2;width:min(100% - 48px,380px);margin-inline:auto}
