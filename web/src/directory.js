@@ -44,3 +44,13 @@ export function sectionStarts(cards,sort="name"){
  cards.forEach((card,index)=>{const label=sectionLabel(card.name);if(!starts.has(label))starts.set(label,index);});
  return [...starts];
 }
+// The displayed results in titled parts: letters, or organizations when sorted by organization. Order never changes.
+export function sections(cards,sort="name"){
+ const parts=[];
+ cards.forEach((card,index)=>{
+  const label=card.group?"":sort==="org"?card.org.trim()||"No organization":sectionLabel(card.name);
+  if(parts.at(-1)?.label!==label)parts.push({label,items:[]});
+  parts.at(-1).items.push({card,index});
+ });
+ return parts;
+}
