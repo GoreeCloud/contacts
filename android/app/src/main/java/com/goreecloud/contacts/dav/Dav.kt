@@ -13,18 +13,32 @@ import java.io.ByteArrayInputStream
 
 data class Book(val href:String,val name:String)
 class RevisionConflict:IllegalStateException("Contact changed elsewhere. Refresh before editing.")
-class Dav(user:String,password:String) {
-    private val host="https://radicale.goreecloud.com"
+internal object CardDavOrigin {
+    fun parse(value:String):URI {
+        val u=runCatching{URI(value.trim())}.getOrNull()
+        require(u!=null && u.scheme=="https" && !u.host.isNullOrEmpty() &&
+            u.rawUserInfo==null && u.rawQuery==null && u.rawFragment==null &&
+            (u.rawPath==""||u.rawPath=="/") && (u.port==-1||u.port in 1..65535)) {
+            "CardDAV server must be an HTTPS origin without a path or credentials."
+        }
+        return URI("https",null,u.host,u.port,null,null,null)
+    }
+    fun path(origin:URI,root:String,href:String):String {
+        val u=origin.resolve(href)
+        val p=u.rawPath ?: error("Unsafe CardDAV path.")
+        require(u.scheme=="https"&&u.rawAuthority==origin.rawAuthority&&u.rawUserInfo==null&&u.rawQuery==null&&u.rawFragment==null&&p.startsWith(root)&&p.matches(Regex("/[A-Za-z0-9_.-]+/(?:[A-Za-z0-9_.-]+/(?:[A-Za-z0-9_.-]+)?)?"))&&p.split('/').none{it=="."||it==".."}){"Unsafe CardDAV path."}
+        return p
+    }
+}
+class Dav(server:String,user:String,password:String) {
+    private val origin=CardDavOrigin.parse(server)
+    val serverOrigin:String=origin.toASCIIString()
+    private val host=serverOrigin
     private val root="/$user/"
     private val auth=Credentials.basic(user,password,Charsets.UTF_8)
     private val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(30,TimeUnit.SECONDS).build()
     init { require(user.matches(Regex("[A-Za-z0-9_.-]{1,80}"))&&user!="."&&user!=".."){"Unsupported username."} }
-    private fun path(h:String):String {
-        val u=URI(host).resolve(h)
-        val p=u.rawPath
-        require(u.scheme=="https"&&u.rawAuthority=="radicale.goreecloud.com"&&u.rawQuery==null&&u.rawFragment==null&&p.startsWith(root)&&p.matches(Regex("/[A-Za-z0-9_.-]+/(?:[A-Za-z0-9_.-]+/(?:[A-Za-z0-9_.-]+)?)?"))&&p.split('/').none{it=="."||it==".."}){"Unsafe CardDAV path."}
-        return p
-    }
+    private fun path(h:String):String = CardDavOrigin.path(origin,root,h)
     private fun req(method:String,p:String,body:String?=null,headers:Map<String,String> = emptyMap(),contentType:String="application/xml; charset=utf-8"):ByteArray {
         val b=Request.Builder().url(host+path(p)).header("Authorization",auth).header("Cache-Control","no-store")
         headers.forEach{(k,v)->b.header(k,v)}
