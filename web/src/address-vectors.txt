@@ -1,0 +1,66 @@
+# One rule for addresses of address books and contacts, checked by the web app, its gateway and Android.
+# "ok", the address as a server may write it, then the only form the apps use. "no" is always refused. Fields are separated by tabs. The user is "fixture".
+ok	/fixture/	/fixture/
+ok	/fixture/book/	/fixture/book/
+ok	/fixture/book/a.vcf	/fixture/book/a.vcf
+ok	/fixture/book/a~b_c-d.vcf	/fixture/book/a~b_c-d.vcf
+ok	/fixture/book/%61.vcf	/fixture/book/a.vcf
+ok	/fixture/book/Jane%20Doe.vcf	/fixture/book/Jane%20Doe.vcf
+ok	/fixture/book/jane@example.com.vcf	/fixture/book/jane%40example.com.vcf
+ok	/fixture/book/jane%40example.com.vcf	/fixture/book/jane%40example.com.vcf
+ok	/fixture/book/%c3%89lise.vcf	/fixture/book/%C3%89lise.vcf
+ok	/fixture/book/%E5%B1%B1.vcf	/fixture/book/%E5%B1%B1.vcf
+ok	/fixture/book/%E2%80%AEfcv.vcf	/fixture/book/%E2%80%AEfcv.vcf
+ok	/fixture/book/%F0%9F%8D%8E.vcf	/fixture/book/%F0%9F%8D%8E.vcf
+ok	/fixture/book/a+b=c,d;e!f'(g)*&$.vcf	/fixture/book/a%2Bb%3Dc%2Cd%3Be%21f%27%28g%29%2A%26%24.vcf
+ok	/fixture/book/a:b.vcf	/fixture/book/a%3Ab.vcf
+ok	/fixture/book/what%3F%23.vcf	/fixture/book/what%3F%23.vcf
+ok	/fixture/book/100%25.vcf	/fixture/book/100%25.vcf
+ok	/fixture/book/no-extension	/fixture/book/no-extension
+ok	/fixture/book/..a.vcf	/fixture/book/..a.vcf
+ok	/fixture/book/Élise.vcf	/fixture/book/%C3%89lise.vcf
+ok	/fixture/book/Jane Doe.vcf	/fixture/book/Jane%20Doe.vcf
+ok	/fixture/book/🍎.vcf	/fixture/book/%F0%9F%8D%8E.vcf
+ok	/fixture/book/a"<b>|^`{}[].vcf	/fixture/book/a%22%3Cb%3E%7C%5E%60%7B%7D%5B%5D.vcf
+ok	 /fixture/book/a.vcf 	/fixture/book/a.vcf
+ok	/fixture/My%20friends/a.vcf	/fixture/My%20friends/a.vcf
+no	
+no	/
+no	/fixture
+no	/other/book/
+no	/fixture%2Fbook/
+no	/%66ixture/book/
+no	/fixture//a.vcf
+no	/fixture/book//
+no	/fixture/book/a/b.vcf
+no	/fixture/book/a.vcf/
+no	/fixture/./
+no	/fixture/../other/
+no	/fixture/book/..
+no	/fixture/%2e%2e/
+no	/fixture/%2E./
+no	/fixture/book/%2e
+no	/fixture/book/a%2Fb.vcf
+no	/fixture/book/..%2f..%2fother.vcf
+no	/fixture/book/a%5Cb.vcf
+no	/fixture/book/a\b.vcf
+no	/fixture/book/%00.vcf
+no	/fixture/book/a%0D%0Ab.vcf
+no	/fixture/book/a%7F.vcf
+no	/fixture/book/a%C2%85b.vcf
+no	/fixture/book/%252e%252e
+no	/fixture/book/a%252Fb.vcf
+no	/fixture/book/%.vcf
+no	/fixture/book/%4.vcf
+no	/fixture/book/%zz.vcf
+no	/fixture/book/%FF.vcf
+no	/fixture/book/%C0%AE%C0%AE
+no	/fixture/book/%ED%A0%80.vcf
+no	/fixture/book/a.vcf?x=1
+no	/fixture/book/a.vcf#x
+no	//fixture/book/
+no	https://elsewhere.example/fixture/book/a.vcf
+ok	/fixture/book/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	/fixture/book/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+no	/fixture/book/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ok	/fixture/book/%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9	/fixture/book/%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9
+no	/fixture/book/%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9

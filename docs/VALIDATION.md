@@ -193,3 +193,12 @@ Local regression: 58 Android unit tests, 48 web unit tests, six gateway tests, f
 - 1,000 contacts on the same setup: shown in 0.24 seconds; the slowest search keystroke took 75 milliseconds.
 - **Known problem, also on `main` before this change:** a contact that another app saved under a file name with a space, `@` or another encoded character stops the whole address book from opening, with "Unsafe or unsupported CardDAV path". Nothing is changed or lost. The path rules in the web app, the gateway and Android all need a careful extension before real use.
 - Not checked: the owner's own Radicale server, a real phone, Safari and Firefox.
+
+## Contacts under any file name (2026-12-22)
+
+- Fixes the known problem above. Before, one contact or address book whose name held a space, `@`, an accent or another encoded character, or a contact without the `.vcf` ending, stopped the whole address book from opening.
+- One rule in three places: `web/src/address.js`, `server/serve.py` and `DavAddress.kt`. Each name is decoded once, checked, and written again in one form, so two spellings of one contact count as the same one in the duplicate check. `web/src/address-vectors.txt` holds the shared examples, and the tests of all three read it.
+- Still refused: a way up or into another folder, encoded slashes, control characters, broken text, names over 255 bytes, names that a second decoding would change, other servers and other users. The gateway accepts only the final form. One refused name still stops the whole read on purpose, because a list with a silent gap could lead to a wrong import, export or bulk change. The message now says that nothing was loaded or changed.
+- User names keep their strict rule. A user name with `@` is still not supported.
+- Radicale 3.9.5 (development source) over TLS with invented contacts: a book named "My friends" with seven contacts under unusual names. All seven were shown, marked as favorite and edited in place, and one was deleted without touching the others. The same setup could not open that book before.
+- Checks: 79 web unit tests, 10 gateway and brand tests, the full Chromium run with an odd name, and the Android tests in hosted CI, which also check that the network library sends exactly the checked address.
