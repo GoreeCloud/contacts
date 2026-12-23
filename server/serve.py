@@ -2,6 +2,7 @@
 import base64
 import binascii
 import http.client
+import json
 import os
 import re
 import socket
@@ -163,8 +164,20 @@ class Handler(SimpleHTTPRequestHandler):
         p = ROOT / self.path[1:]
         return p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(ROOT.resolve())
 
+    def name_server(self):
+        """The one contacts server this gateway works with. The app shows it, so nobody has to know and type it."""
+        data = json.dumps({"server": self.server.upstream_origin}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self):
         if self.misdirected():
+            return
+        if self.path == "/server.json":
+            self.name_server()
             return
         if not self.static_allowed():
             self.send_error(404)

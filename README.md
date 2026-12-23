@@ -15,7 +15,7 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 
 ## Implemented
 
-- Android sign-in requires the operator’s explicitly entered HTTPS CardDAV origin and own credentials; list and create owned address books. No Android owner-hosted default. Web sign-in also requires an explicit server origin matching the independently configured gateway.
+- Android sign-in requires the operator’s explicitly entered HTTPS CardDAV origin and own credentials; list and create owned address books. No Android owner-hosted default. The web sign-in shows the one server that its gateway is set up for, and asks for a username and password only.
 - Create, view, search and edit contacts. Recoverable Trash uses an X-GOREECLOUD-TRASHED marker on the same vCard and preserves prior archive/favorite state and group references. Restore from Trash or explicitly confirm permanent deletion there. No automatic purge; other CardDAV clients may still display trashed records. Full-book exports include Trash. Group deletion remains explicitly confirmed and permanent.
 - Create, rename, edit membership and delete groups without deleting member contacts. Group cards use vCard 3 Apple-compatible extension properties; existing vCard 4 KIND/MEMBER groups can be edited. Radicale stores both as vCards, not ACLs.
 - Explicit full-address-book vCard export on web and Android, using a fresh server snapshot; includes group records and private fields only after confirmation, with an unencrypted-file warning. Android uses the system document chooser.
@@ -57,6 +57,7 @@ A practice copy with invented people and its own throwaway Radicale, on a Linux 
 ```sh
 python3 practice/practice.py start     # sets it up and shows how to sign in
 python3 practice/practice.py stop      # keeps your changes
+python3 practice/practice.py update    # builds the version in this folder, keeps your changes and the password
 python3 practice/practice.py remove    # removes it with everything in it
 ```
 
