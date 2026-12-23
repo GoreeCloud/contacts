@@ -46,6 +46,7 @@ class Dav(server:String,user:String,password:String) {
         http.newCall(b.build()).execute().use { r->
             if(r.code==412)throw RevisionConflict()
             if(!r.isSuccessful)throw IllegalStateException(when(r.code){401->"Sign-in failed. Check credentials.";else->"CardDAV request failed (${r.code})."})
+            require(method !in setOf("PROPFIND","REPORT")||r.code==207){"Expected CardDAV multistatus."}
             val source=r.body?.source()?:return byteArrayOf()
             val buffer=okio.Buffer();val max=16L*1024*1024
             while(true){val n=source.read(buffer,8192);if(n<0)break;require(buffer.size<=max){"Response exceeds limit."}}
@@ -54,7 +55,7 @@ class Dav(server:String,user:String,password:String) {
     }
     private val dav="DAV:"
     private val carddav="urn:ietf:params:xml:ns:carddav"
-    private fun prop(n:Element,ns:String,k:String)=(n.getElementsByTagNameNS(ns,k).item(0) as? Element)
+    private fun prop(n:Element,ns:String,k:String)=DavSnapshot.children(n,ns,k).firstOrNull()
     private fun xml(method:String,p:String,body:String):List<Pair<String,Element>> {
         val data=req(method,p,body,mapOf("Depth" to "1"))
         val f=DocumentBuilderFactory.newInstance();f.isNamespaceAware=true;f.isExpandEntityReferences=false
@@ -64,16 +65,9 @@ class Dav(server:String,user:String,password:String) {
         builder.setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External entities forbidden") }
         val doc=builder.parse(org.xml.sax.InputSource(java.io.StringReader(decoded)))
         require(doc.documentElement.namespaceURI==dav&&doc.documentElement.localName=="multistatus"){"Invalid CardDAV multistatus."}
-        val nodes=doc.getElementsByTagNameNS(dav,"response")
-        return (0 until nodes.length).mapNotNull{i->
-            val n=nodes.item(i) as Element
-            val h=path(prop(n,dav,"href")?.textContent?:error("Missing resource path."))
-            val props=n.getElementsByTagNameNS(dav,"propstat")
-            val ok=(0 until props.length).map{props.item(it) as Element}.firstOrNull{Regex("\\b200\\b").containsMatchIn(prop(it,dav,"status")?.textContent.orEmpty())}
-            h to requireNotNull(ok){"Incomplete CardDAV multistatus."}
-        }
+        return DavSnapshot.rows(doc.documentElement,::path)
     }
-    fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>""").filter{prop(it.second,carddav,"addressbook")!=null}.map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?:it.first)}
+    fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>""").filter{prop(it.second,dav,"resourcetype")?.let{t->prop(t,carddav,"addressbook")}!=null}.map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?:it.first)}
     fun createBook(name:String):String {
         require(name.isNotBlank()&&name.length<=120){"Enter an address book name."}
         val p=root+UUID.randomUUID()+"/"

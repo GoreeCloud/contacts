@@ -185,3 +185,11 @@ Local regression: 58 Android unit tests, 48 web unit tests, six gateway tests, f
 - The sign-in and account code is unchanged on purpose, so the open server-choice changes (#30 and #31) can still be merged. Those parts are restyled from the stylesheet.
 - Checks: 69 web unit tests, 6 gateway and brand tests and the full Chromium run, all with invented contacts. New in the run: the draft guard, Back on phone and computer, Save in reach at the end of a long form, read-only Trash, and every task screen at five widths with targets of at least 44 pixels.
 - Not checked: a real phone, a screen reader, Safari and Firefox, and the founder's visual acceptance.
+
+## Server choice and snapshot checks against a real Radicale (2026-12-22)
+
+- Pull requests 28, 30 and 31 were brought up to date with the new web design. The server field now accepts an address without `https://`, still refuses `http://`, and says in plain words when the server is not the one this web app is set up for. After an error the form keeps the server and username, not the password.
+- Full chain on one test machine, with invented accounts and contacts: Chromium over TLS, the gateway, TLS, and Radicale 3.9.5 (development source, owner-only rights, vobject 1.0.0). Passed: wrong server and wrong password refused, creating a book, contacts with accents and line breaks, favorite, group, an edit made by another client in between (refused, their version kept), bulk import, Trash, restore, permanent delete, encrypted backup, recovery of a deleted contact, and sign-out with nothing left in browser storage. Only the web app's own address was contacted.
+- 1,000 contacts on the same setup: shown in 0.24 seconds; the slowest search keystroke took 75 milliseconds.
+- **Known problem, also on `main` before this change:** a contact that another app saved under a file name with a space, `@` or another encoded character stops the whole address book from opening, with "Unsafe or unsupported CardDAV path". Nothing is changed or lost. The path rules in the web app, the gateway and Android all need a careful extension before real use.
+- Not checked: the owner's own Radicale server, a real phone, Safari and Firefox.
