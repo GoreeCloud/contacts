@@ -1,5 +1,6 @@
 // Screens around the directory: import previews, Trash, managing several contacts, backup and recovery, and About.
 import React,{useState as S} from "react";
+import {byName} from "./dav.js";
 import {Avatar,Icon} from "./ui.jsx";
 import {TaskBar} from "./editor.jsx";
 import {facts,headline} from "./person.js";
@@ -24,11 +25,11 @@ export function BatchPreview({batch,bookName,busy,heading,onConfirm,onCancel}){
  return <section className="panel editor" aria-label="Bulk import preview"><TaskBar title="Import contacts?" heading={heading}><button type="button" aria-label="Cancel bulk import" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="primary" aria-label={"Import "+fresh+" new"} disabled={busy||!fresh} onClick={onConfirm}>Import {fresh}</button></TaskBar>
   <p className="lead">Into <strong>{bookName}</strong>. {batch.items.length} in the file · {fresh} new · {skipped.size} already in this book.</p>
   <p className="quiet">Every field in the file is added, including private ones. Nothing already in the book is changed. If one fails, the rest stop, and you see what was added.</p>
-  <ul className="people">{batch.items.map(c=><li key={c.uid}><Avatar card={c}/><strong>{c.name}</strong><span className={"badge"+(skipped.has(c.uid)?"":" on")}>{skipped.has(c.uid)?"Skip":"Add"}</span></li>)}</ul></section>;
+  <ul className="people">{batch.items.map(c=><li key={c.uid}><Avatar card={c}/><strong>{c.name}</strong><span className={"badge"+(skipped.has(c.uid)?"":" on")}>{skipped.has(c.uid)?"Already here":"Add"}</span></li>)}</ul></section>;
 }
 export function TrashedContact({card,busy,heading,onRestore,onCancel,onDelete}){
  return <section className="panel editor" aria-label="Contact in Trash"><TaskBar title="In Trash" heading={heading}><button type="button" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="primary" aria-label="Restore from Trash" disabled={busy} onClick={onRestore}>Restore</button></TaskBar>
-  <Contents card={card} note={card.archived?["archive","Returns to Archived"]:undefined}/><p className="quiet">Contacts stay in Trash until you delete them. Other CardDAV clients may still display them.</p>
+  <Contents card={card} note={card.archived?["archive","Returns to Archived"]:undefined}/><p className="quiet">Contacts stay in Trash until you delete them. Other contacts apps may still show them.</p>
   <div className="last"><button type="button" className="danger" disabled={busy} onClick={onDelete}><Icon name="trash"/>Delete permanently</button></div></section>;
 }
 export function ManagePanel({cards,groups,busy,onCancel,onApply}){
@@ -44,7 +45,7 @@ export function ManagePanel({cards,groups,busy,onCancel,onApply}){
   {!preview?<><div className="field-grid"><label>Action<select value={action} disabled={busy} onChange={e=>{Action(e.target.value);Select([]);Target("")}}>{actions.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>{groupAction&&<label>Target group<select value={target} disabled={busy} onChange={e=>Target(e.target.value)}><option value="">Choose group</option>{targets.map(g=><option key={g.href} value={g.href}>{g.name}</option>)}</select></label>}</div>
    <div className="row between"><p aria-live="polite">{chosen.length} of {MANAGE_LIMIT} maximum selected</p><div><button type="button" disabled={busy} onClick={()=>Select(candidates.slice(0,MANAGE_LIMIT).map(c=>c.href))}>Select first {MANAGE_LIMIT}</button><button type="button" disabled={busy||!chosen.length} onClick={()=>Select([])}>Clear selection</button></div></div>
    <ul className="pick">{candidates.map(c=><li key={c.href}><label><input type="checkbox" checked={selected.includes(c.href)} disabled={busy||!selected.includes(c.href)&&selected.length>=MANAGE_LIMIT} onChange={e=>Select(v=>e.target.checked?[...v,c.href]:v.filter(h=>h!==c.href))}/><Avatar card={c}/><span>{c.name}</span></label></li>)}</ul></>
-  :<><p className="lead"><strong>{actions.find(([id])=>id===action)[1]}</strong>{groupAction&&<>: {group?.name}. One conditional group update. Contact records are not changed.</>}{action==="restore"&&<>. Each contact returns to its previous active or archived state.</>}</p><p className="quiet">Every selected revision is checked before any write. Writes stop on the first failure; partial completion is possible. No contact is deleted.</p>
+  :<><p className="lead"><strong>{actions.find(([id])=>id===action)[1]}</strong>{groupAction&&<>: {group?.name}. One conditional group update. Contact records are not changed.</>}{action==="restore"&&<>. Each contact returns to its previous active or archived state.</>}</p><p className="quiet">Nobody is deleted. If one change fails, the rest are not tried, and you see how far it got.</p>
    <ul className="people">{chosen.map(c=><li key={c.href}><Avatar card={c}/><strong>{c.name}</strong></li>)}</ul></>}
  </section>;
 }
@@ -55,8 +56,8 @@ export function BackupPanel({bookName,disabled,onExport}){
  const [expanded,Expand]=S(false),[pass,Pass]=S(""),[again,Again]=S("");
  function clear(form){wipe(form);Pass("");Again("");Expand(false)}
  return !expanded?<div className="setting"><div><strong>Encrypted backup</strong><p>One file with everything in {bookName}, locked with a passphrase.</p></div><button type="button" aria-label="Encrypted backup" disabled={disabled} onClick={()=>Expand(true)}>Create</button></div>:<form className="setting-form" onSubmit={e=>{e.preventDefault();if(disabled||pass.length<12||pass.length>256||pass!==again)return;const secret=pass;clear(e.currentTarget);onExport(secret)}}>
- <h3>Encrypted backup of {bookName}</h3><p className="quiet">Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are downloaded. Recovery can add missing supported contacts and separately restore simple groups. Unsupported records are excluded.</p>
- <p><strong>A lost passphrase cannot be recovered.</strong> Use at least 12 characters, and not your Radicale password.</p>
+ <h3>Encrypted backup of {bookName}</h3><p className="quiet">Everything in this address book goes in: people, groups, archived people and Trash. Nobody can read the file without the passphrase.</p>
+ <p><strong>A lost passphrase cannot be recovered.</strong> Use at least 12 characters, and not the password you sign in with.</p>
  <label>Backup passphrase<input type="password" autoComplete="new-password" minLength={12} maxLength={256} value={pass} onChange={e=>Pass(e.target.value)} required disabled={disabled}/></label>
  <label>Confirm backup passphrase<input type="password" autoComplete="new-password" minLength={12} maxLength={256} value={again} onChange={e=>Again(e.target.value)} required disabled={disabled}/></label>
  {again&&pass!==again&&again.length>=pass.length&&<p className="problem">The two passphrases are different.</p>}
@@ -65,17 +66,17 @@ export function BackupPanel({bookName,disabled,onExport}){
 export function RecoveryPanel({bookName,disabled,onPreview,onRestore,onGroup}){
  const [file,File]=S(null),[pass,Pass]=S(""),[review,Review]=S(null);
  function clear(form){wipe(form);File(null);Pass("");Review(null)}
+ const missing=review?.plan.ready.length,left=review&&review.data.unsupported+review.data.groups-review.data.groupCards.length;
  return <div className="setting-form recovery">{!review?<form onSubmit={e=>{e.preventDefault();if(disabled||!file||pass.length<12||pass.length>256)return;const selected=file,secret=pass;clear(e.currentTarget);onPreview(selected,secret,Review);}}>
  <div className="setting"><div><strong>Recover from a backup</strong><p>The file is opened here first. You review it before anything is added to {bookName}.</p></div><label className="file-button" aria-disabled={disabled}><Icon name="folder"/>{file?"Change file":"Choose file"}<input id="encrypted-recovery-file" aria-label="Encrypted backup file" type="file" accept=".gccbackup,application/octet-stream" disabled={disabled} onChange={e=>{File(e.target.files?.[0]||null);e.target.value="";Pass("");}}/></label></div>
  {file&&<><p className="quiet">Backup selected.</p><label>Recovery passphrase<input type="password" autoComplete="off" minLength={12} maxLength={256} value={pass} onChange={e=>Pass(e.target.value)} required disabled={disabled}/></label>
  <div className="row"><button className="tonal" disabled={disabled||pass.length<12||pass.length>256}>Unlock and review</button><button type="button" disabled={disabled} onClick={e=>clear(e.currentTarget.form)}>Cancel recovery</button></div></>}</form>:<>
- <h3>Review backup recovery</h3><p>{review.plan.ready.length} missing contacts · {review.plan.skipped.length} already in this book</p>
- <p className="quiet">{review.data.groups} group records · {review.data.groups-review.data.groupCards.length} unsupported groups · {review.data.unsupported} unsupported contacts</p>
- <ul className="people">{review.data.contacts.map(c=>{const skip=review.plan.skipped.some(x=>x.uid===c.uid);return <li key={c.uid}><Avatar card={c}/><strong>{c.name}</strong><span className={"badge"+(skip?"":" on")}>{skip?"Skip":"Add"}</span></li>;})}</ul>
- <p className="quiet">Only the missing contacts are added, with their private fields and their Trash or archive state. Nothing is overwritten. If one fails, the rest stop.</p>
- {!withinRecoveryLimits(review.plan.ready)&&<p className="quiet">Recovery requires 1–50 missing supported contacts totaling at most 4 MiB. Larger recoveries are not supported yet.</p>}
- <div className="row"><button type="button" className="tonal" disabled={disabled||!withinRecoveryLimits(review.plan.ready)} onClick={()=>{const ready=review.plan.ready;clear();onRestore(ready)}}>Restore missing contacts</button><button type="button" disabled={disabled} onClick={()=>clear()}>Cancel recovery</button></div>
- {review.groupPlans.length>0&&<><h3>Groups</h3><p className="quiet">Restore missing contacts first, then open this backup again. Only verified active people in this book can be linked. Groups that already exist are skipped.</p><ul className="people">{review.groupPlans.map(plan=><li key={plan.group.uid}><Avatar card={plan.group}/><div><strong>{plan.group.name}</strong><small>{plan.status}{plan.ready&&": "+(plan.members.length?plan.members.map(c=>c.name).join(", "):"no members")}</small></div>{plan.ready&&<button type="button" aria-label={"Restore group: "+plan.group.name} disabled={disabled} onClick={()=>{clear();onGroup(plan)}}>Restore</button>}</li>)}</ul></>}</>}
+ <h3>What is in this backup</h3><p>{missing?missing+(missing===1?" person is":" people are")+" missing from "+bookName+". "+review.plan.skipped.length+" already here.":"Nobody is missing. Everyone in this backup is already in "+bookName+"."}</p>
+ {left>0&&<p className="quiet">{left} {left===1?"entry":"entries"} in this backup can't be recovered by this app.</p>}
+ <ul className="people">{[...review.data.contacts].sort(byName).map(c=>{const skip=review.plan.skipped.some(x=>x.uid===c.uid);return <li key={c.uid}><Avatar card={c}/><strong>{c.name}</strong><span className={"badge"+(skip?"":" on")}>{skip?"Already here":"Add"}</span></li>;})}</ul>
+ {missing>0&&<p className="quiet">{withinRecoveryLimits(review.plan.ready)?"Only the missing people are added, just as they were, also when they were archived or in Trash. Nobody is overwritten. If one fails, the rest stop.":"That is more than this app can recover at once: at most 50 people and 4 MB."}</p>}
+ <div className="row">{missing>0&&<button type="button" className="tonal" disabled={disabled||!withinRecoveryLimits(review.plan.ready)} onClick={()=>{const ready=review.plan.ready;clear();onRestore(ready)}}>Restore missing people</button>}<button type="button" disabled={disabled} onClick={()=>clear()}>Close backup</button></div>
+ {review.groupPlans.length>0&&<><h3>Groups</h3>{missing>0&&review.groupPlans.some(g=>!g.ready&&g.status!=="Already here")&&<p className="quiet">Restore the missing people first. Then open this backup again to bring back their groups.</p>}<ul className="people">{review.groupPlans.map(plan=><li key={plan.group.uid}><Avatar card={plan.group}/><div><strong>{plan.group.name}</strong><small>{plan.ready?plan.members.length?plan.members.map(c=>c.name).join(", "):"Nobody in it":plan.status}</small></div>{plan.ready&&<button type="button" aria-label={"Restore group: "+plan.group.name} disabled={disabled} onClick={()=>{clear();onGroup(plan)}}>Restore</button>}</li>)}</ul></>}</>}
  </div>;
 }
 export function About(){

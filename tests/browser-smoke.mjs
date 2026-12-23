@@ -134,13 +134,13 @@ try{
  await cdp('DOM.enable');
  async function chooseBackup(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#encrypted-recovery-file'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[path.join(download,backup)]});await wait(has('Backup selected.'));}
  await chooseBackup();await input('Recovery passphrase','wrong-passphrase');assert.ok(await js(hold));await click('Unlock and review');await wait(has('wrong passphrase or damaged file'));assert.ok(await js(emptied));assert.equal(cards.size,2);
- await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('Review backup recovery'));await wait(has('0 missing contacts · 1 already in this book'));assert.ok(await js(has('1 group records · 0 unsupported groups · 0 unsupported contacts')));assert.ok(await js(has('Skip existing UID')));
- assert.ok(await js('[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==="Restore missing contacts").disabled'));assert.equal(cards.size,2);await click('Cancel recovery');
+ await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('What is in this backup'));await wait(has('Nobody is missing. Everyone in this backup is already in Fixture book.'));assert.ok(!await js(has("can't be recovered"))&&!await js(has('Restore missing people')));assert.ok(await js(has('Already here')));
+ assert.equal(cards.size,2);await click('Close backup');
  // Simulate an independently deleted group in the synthetic server, never a real contact.
  const missingGroup=[...cards].find(([,c])=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.ok(missingGroup);cards.delete(missingGroup[0]);
  const memberBefore=[...cards.values()][0];const originalTag=memberBefore.tag,originalRaw=memberBefore.raw;
  await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait('!!document.querySelector("[aria-label^=\'Restore group: Synthetic\']")');
- await click('Cancel recovery');assert.equal(cards.size,1);
+ await click('Close backup');assert.equal(cards.size,1);
  await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait('!!document.querySelector("[aria-label^=\'Restore group: Synthetic\']")');memberBefore.tag='"group-recovery-external-change"';
  await click('Restore group: Synthetic Group');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,1);memberBefore.tag=originalTag;
  await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait('!!document.querySelector("[aria-label^=\'Restore group: Synthetic\']")');
@@ -152,9 +152,9 @@ try{
  await click('Trash');await wait(has('Updated Contact'));await view();await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry")&&!document.querySelector("[role=status]")');assert.doesNotMatch(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED/);
  await view();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');await click('Trash');await wait(has('Updated Contact'));await view();
  autoConfirm=false;await click('Delete permanently');assert.equal(cards.size,2);autoConfirm=true;await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);await click('Everyone');
- await click('Settings');await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 missing contacts · 0 already in this book'));
- assert.equal(cards.size,1);await click('Cancel recovery');assert.equal(cards.size,1);
- await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 missing contacts · 0 already in this book'));await click('Restore missing contacts');await wait(has('1 confirmed added'));assert.equal(cards.size,2);
+ await click('Settings');await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 person is missing from Fixture book. 0 already here.'));
+ assert.equal(cards.size,1);await click('Close backup');assert.equal(cards.size,1);
+ await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 person is missing from Fixture book. 0 already here.'));await click('Restore missing people');await wait(has('Done: 1 added'));assert.equal(cards.size,2);
  assert.match([...cards.values()].find(v=>v.raw.includes('Updated Contact')).raw,/FN:Updated Contact/);await click('Done');await click('Everyone');
  await edit();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await click('Trash');await wait(has('Updated Contact'));await view();await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);await click('Everyone');
  // Select an actual UTF-8 vCard file using Chromium's file-input protocol.
@@ -165,11 +165,11 @@ try{
  await chooseFile();await click('Cancel import');assert.equal(cards.size,1);
  await chooseFile();await click('Import contact');await wait(has('Contact imported.'));assert.equal(cards.size,2);
  assert.ok([...cards.values()].some(v=>v.raw.includes('NOTE:private fixture')));
- await chooseFile();await click('Import contact');await wait(has('This vCard UID already exists'));assert.equal(cards.size,2);await click('Cancel import');
- await input('Search directory','elodie');await wait(has('Élodie Example'));assert.equal(await js('document.querySelectorAll(".entry").length'),1);
- await input('Search directory','2055550100');await wait(has('Élodie Example'));assert.equal(await js('document.querySelectorAll(".entry").length'),1);
- await input('Search directory','private fixture');await wait(has('No matching entries.'));
- await input('Search directory','');
+ await chooseFile();await click('Import contact');await wait(has('This contact is already in the address book'));assert.equal(cards.size,2);await click('Cancel import');
+ await input('Search contacts','elodie');await wait(has('Élodie Example'));assert.equal(await js('document.querySelectorAll(".entry").length'),1);
+ await input('Search contacts','2055550100');await wait(has('Élodie Example'));assert.equal(await js('document.querySelectorAll(".entry").length'),1);
+ await input('Search contacts','private fixture');await wait(has('No matching entries.'));
+ await input('Search contacts','');
  await click('New contact');await input('Name','Zed Example');await input('Email addresses','FIXTURE@example.invalid');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
  const selectMode=value=>select('Show',value);
  await selectMode('duplicates');await wait(has('Possible matches')+'||'+has('possible matches'));assert.equal(await js('document.querySelectorAll(".entry").length'),2);
@@ -239,9 +239,9 @@ try{
  async function chooseBulk(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#bulk-file'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[bulk]});await wait(has('Import contacts?'));}
  await fs.writeFile(bulk,makeFixture('fixture-import','Existing Name')+makeFixture('bulk-new','New Batch'));
  await chooseBulk();await wait(has('1 already in this book'));await click('Cancel bulk import');assert.equal(cards.size,3);
- await chooseBulk();await click('Import 1 new');await wait(has('1 confirmed added, 1 existing UID skipped, 0 unconfirmed, 0 not attempted'));assert.equal(cards.size,4);assert.match(detailCard(),/FN:Élodie Example/);
+ await chooseBulk();await click('Import 1 new');await wait(has('Done: 1 added, 1 already here'));assert.equal(cards.size,4);assert.match(detailCard(),/FN:Élodie Example/);
  await fs.writeFile(bulk,makeFixture('bulk-first','First')+makeFixture('bulk-failure','Failure')+makeFixture('bulk-last','Last'));
- failUid='bulk-failure';await chooseBulk();await click('Import 3 new');await wait(has('1 confirmed added, 0 existing UID skipped, 1 unconfirmed, 1 not attempted'));failUid=null;
+ failUid='bulk-failure';await chooseBulk();await click('Import 3 new');await wait(has('Stopped: 1 added, 1 may not have been added, 1 not tried'));failUid=null;
  assert.equal(cards.size,5);assert.ok([...cards.values()].some(v=>v.raw.includes('UID:bulk-first')));assert.ok(![...cards.values()].some(v=>v.raw.includes('UID:bulk-last')));
  await click('Everyone');
  await edit('Élodie Example');
@@ -275,18 +275,18 @@ try{
  await click('Confirm changes');await wait(has('Contact changed elsewhere'));assert.deepEqual([...cards].map(([h,c])=>[h,c.raw]),bulkBefore);
  await click('Refresh');await wait(has('Last updated:'));
  await click('Manage contacts');await toggle('First');await toggle('New Batch');await click('Review selection');
- failUid='bulk-new';await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set, 1 unconfirmed, 0 not attempted'));failUid=null;
+ failUid='bulk-new';await click('Confirm changes');await wait(has('Stopped: 1 changed, 1 may not have been changed'));failUid=null;
  assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-first')).raw,/X-GOREECLOUD-FAVORITE:TRUE/);
  assert.doesNotMatch(stale.raw,/X-GOREECLOUD-FAVORITE/);
- await click('Manage contacts');await toggle('First');await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 1 already set, 0 unconfirmed, 0 not attempted'));
+ await click('Manage contacts');await toggle('First');await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed, 1 already set'));
  assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-new')).raw,/X-GOREECLOUD-FAVORITE:TRUE/);
- await click('Manage contacts');await js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Action")).querySelector("select");e.value="archive";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set, 0 unconfirmed, 0 not attempted'));
+ await click('Manage contacts');await js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Action")).querySelector("select");e.value="archive";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));
  assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-first')).raw,/X-GOREECLOUD-ARCHIVED:TRUE/);assert.equal(cards.size,count+1);
  // Restore archived and trashed contacts with original archive state preserved.
- await click('Archived');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set, 0 unconfirmed, 0 not attempted'));
+ await click('Archived');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));
  assert.doesNotMatch([...cards.values()].find(v=>v.raw.includes('UID:bulk-first')).raw,/X-GOREECLOUD-ARCHIVED:TRUE/);
  const restored=[...cards.values()].find(v=>v.raw.includes('UID:bulk-first'));restored.raw=restored.raw.replace('END:VCARD','X-GOREECLOUD-ARCHIVED:TRUE\r\nX-GOREECLOUD-TRASHED:TRUE\r\nEND:VCARD');restored.tag='"trash-fixture"';
- await click('Refresh');await wait(has('Last updated:'));await click('Trash');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set, 0 unconfirmed, 0 not attempted'));
+ await click('Refresh');await wait(has('Last updated:'));await click('Trash');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));
  const restoredResult=[...cards.values()].find(v=>v.raw.includes('UID:bulk-first'));assert.doesNotMatch(restoredResult.raw,/X-GOREECLOUD-TRASHED:TRUE/);assert.match(restoredResult.raw,/X-GOREECLOUD-ARCHIVED:TRUE/);
  await click('Everyone');await edit('New Batch');await input('Name','Unsaved conflict draft');
  const conflictEntry=[...cards.values()].find(v=>v.raw.includes('UID:bulk-new'));conflictEntry.raw=conflictEntry.raw.replace('FN:New Batch','FN:Server Batch');conflictEntry.tag='"edit-conflict"';
@@ -301,9 +301,9 @@ try{
  const groupRecord=[...cards.values()].find(v=>v.raw.includes('FN:Synthetic Group'));const oldGroupRaw=groupRecord.raw;groupRecord.tag='"external-group"';
  await click('Confirm changes');await wait(has('Contact changed elsewhere'));assert.equal(groupRecord.raw,oldGroupRaw);
  await click('Refresh');await wait(has('Last updated:'));const contactsBefore=[...cards].filter(([,v])=>!v.raw.includes('FN:Synthetic Group')).map(([h,v])=>[h,v.raw,v.tag]);
- await click('Manage contacts');await chooseManageAction('group-add');await chooseGroup();await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set'));
+ await click('Manage contacts');await chooseManageAction('group-add');await chooseGroup();await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));
  const changedGroup=[...cards.values()].find(v=>v.raw.includes('FN:Synthetic Group'));assert.match(changedGroup.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:bulk-new/);assert.deepEqual([...cards].filter(([,v])=>!v.raw.includes('FN:Synthetic Group')).map(([h,v])=>[h,v.raw,v.tag]),contactsBefore);
- await click('Manage contacts');await chooseManageAction('group-remove');await chooseGroup();await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set'));
+ await click('Manage contacts');await chooseManageAction('group-remove');await chooseGroup();await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));
  assert.doesNotMatch([...cards.values()].find(v=>v.raw.includes('FN:Synthetic Group')).raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:bulk-new/);
  // The person view: what is shown, which links it makes, and one-tap changes that touch nothing else.
  const linked=[...cards].find(([,v])=>v.raw.includes('UID:bulk-new'));
@@ -319,7 +319,7 @@ try{
  await click('Add to favorites');await wait('!!document.querySelector("[aria-label=\'Remove from favorites\']")&&!document.querySelector("[role=status]")');assert.ok(flags().includes('X-GOREECLOUD-FAVORITE:TRUE'));assert.deepEqual(untouched(),others);
  cards.get(linked[0]).tag='"star-conflict"';const guarded=cards.get(linked[0]).raw;await click('Remove from favorites');await wait(has('Contact changed elsewhere'));assert.equal(cards.get(linked[0]).raw,guarded);await click('Refresh');await wait('!document.querySelector("[role=status]")');
  await click('Archive');await wait('!!document.querySelector(".person .tag")&&!document.querySelector("[role=status]")');await click('Return from archive');await wait('!document.querySelector(".person .tag")&&!document.querySelector("[role=status]")');assert.ok(!flags().includes('X-GOREECLOUD-ARCHIVED:TRUE'));
- await click('Share');await wait(has('Always includes saved name: New Batch'));await click('Cancel sharing');
+ await click('Share');await wait(has('The file always has the name, New Batch'));await click('Cancel sharing');
  // Letters in order, arrow keys between rows, Escape closes a menu and returns to its button.
  assert.deepEqual(await js('[...document.querySelectorAll(".list-scroll h3")].map(e=>e.textContent)'),await js('[...new Set([...document.querySelectorAll(".entry strong")].map(e=>e.textContent.normalize("NFKD")[0].toUpperCase()))]'));
  await js('document.querySelector(".entry").focus()');for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
