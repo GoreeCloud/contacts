@@ -62,7 +62,7 @@ class Dav(server:String,user:String,password:String) {
         require(doc.documentElement.namespaceURI==dav&&doc.documentElement.localName=="multistatus"){"Invalid CardDAV multistatus."}
         return DavSnapshot.rows(doc.documentElement,::path)
     }
-    fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>""").filter{prop(it.second,dav,"resourcetype")?.let{t->prop(t,carddav,"addressbook")}!=null}.map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?:DavAddress.readableName(it.first))}
+    fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>""").filter{prop(it.second,dav,"resourcetype")?.let{t->prop(t,carddav,"addressbook")}!=null}.map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?:DavAddress.readableName(it.first))}.sortedWith(compareBy({it.name.lowercase()},{it.href}))
     fun createBook(name:String):String {
         require(name.isNotBlank()&&name.length<=120){"Enter an address book name."}
         val p=root+UUID.randomUUID()+"/"

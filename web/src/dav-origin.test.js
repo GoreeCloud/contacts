@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Dav,configuredOrigin,typedOrigin} from './dav.js';
+import {Dav,byName,configuredOrigin,typedOrigin} from './dav.js';
 
 test('explicit HTTPS origin and bounded DAV paths',()=>{
  assert.equal(configuredOrigin('https://ONE.example:443/'),'https://one.example');
@@ -27,4 +27,9 @@ test('refusals explain what to check without exposing the request',async()=>{
  const old=globalThis.fetch,a=new Dav('https://one.example','fixture','synthetic');
  try{for(const [status,want] of [[401,/Check credentials/],[403,/server address is the one/],[500,/\(500\)/]]){globalThis.fetch=async()=>({ok:false,status});await assert.rejects(()=>a.req('PROPFIND','/fixture/','x'),e=>want.test(e.message)&&!/synthetic|fixture/.test(e.message));}}
  finally{globalThis.fetch=old;}
+});
+
+test('address books are always in the same order',()=>{
+ const books=[['work','/3/'],['Élan','/5/'],['Book 10','/2/'],['book 2','/1/'],['Work','/4/']].map(([name,href])=>({name,href}));
+ for(const list of [books,[...books].reverse()])assert.deepEqual([...list].sort(byName).map(b=>b.href),['/1/','/2/','/5/','/3/','/4/']);
 });

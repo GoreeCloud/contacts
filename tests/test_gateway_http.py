@@ -94,6 +94,36 @@ class HttpGateway(unittest.TestCase):
         finally:
             other.server_close()
 
+    def test_local_copy_answers_to_its_own_name_only(self):
+        with patch.dict(os.environ, {"GC_CONTACTS_UPSTREAM": "https://practice", "GC_CONTACTS_PUBLIC_ORIGIN": "http://localhost:8787", "GC_CONTACTS_LOCAL_ONLY": "1"}):
+            local = BoundedServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=local.serve_forever, daemon=True).start()
+        def ask(method, path, headers, body=None):
+            c = http.client.HTTPConnection("127.0.0.1", local.server_port, timeout=4)
+            try:
+                c.request(method, path, body, headers); r = c.getresponse(); return r.status, r.read()
+            finally:
+                c.close()
+        dav = {"Authorization": AUTH, "X-GC-Contacts": "1", "X-GC-DAV-Origin": "https://practice", "Sec-Fetch-Site": "same-origin", "Origin": "http://localhost:8787", "Content-Type": "application/xml", "Depth": "1"}
+        try:
+            for host in ("127.0.0.1:8787", "localhost", "localhost:8788", "evil.example:8787", "192.168.4.20:8787", "LOCALHOST:8787", ""):
+                for method, path in (("GET", "/"), ("HEAD", "/"), ("PROPFIND", "/dav/alice/")):
+                    self.assertEqual(ask(method, path, {**dav, "Host": host}, XML if method == "PROPFIND" else None)[0], 421, host)
+            self.assertIn(b"http://localhost:8787", ask("GET", "/", {"Host": "127.0.0.1:8787"})[1])
+            self.factory.assert_not_called()
+            self.assertEqual(ask("PROPFIND", "/dav/alice/", {**dav, "Host": "localhost:8787"}, XML)[0], 207)
+            self.factory.assert_called_once_with("practice", 443, timeout=25)
+            self.assertEqual(ask("PROPFIND", "/dav/alice/", {**dav, "Host": "localhost:8787", "Origin": "http://127.0.0.1:8787"}, XML)[0], 403)
+        finally:
+            local.shutdown(); local.server_close()
+
+    def test_plain_http_must_be_asked_for_and_stays_local(self):
+        for origin, local in (("http://localhost:8787", ""), ("http://localhost:8787", "yes"), ("https://contacts.example", "1"), ("http://contacts.example:8787", "1"), ("http://127.0.0.1:8787", "1"), ("http://localhost", "1"), ("http://localhost:0", "1"), ("http://localhost:99999", "1"), ("http://localhost:8787/", "1"), ("http://localhost:8787@evil.example", "1")):
+            with patch.dict(os.environ, {"GC_CONTACTS_UPSTREAM": "https://practice", "GC_CONTACTS_PUBLIC_ORIGIN": origin, "GC_CONTACTS_LOCAL_ONLY": local}):
+                with self.assertRaises(ValueError, msg=origin):
+                    BoundedServer(("127.0.0.1", 0), Handler)
+        self.assertIsNone(self.server.only_host)
+
     def test_redirect_is_not_followed(self):
         self.upstream.getresponse.return_value.status = 302
         self.assertEqual(self.req("PROPFIND","/dav/alice/",XML,{"Content-Type":"application/xml","Depth":"1"})[0],502)

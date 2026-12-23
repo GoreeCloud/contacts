@@ -20,6 +20,12 @@ jobs:
           set -euo pipefail
           browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
           CHROMIUM_BIN="$browser" node tests/browser-smoke.mjs
+  practice:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Start, check and remove the practice copy
+        run: python3 tests/practice_check.py
   android:
     runs-on: ubuntu-24.04
     steps:

@@ -50,11 +50,24 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 - Dedicated native Settings gear: account and address-book refresh/create, system/light/dark appearance, default sort, photo and list-detail visibility, duplicate review, import/export, GoreeShield capture controls, about and confirmed sign-out. Only local non-sensitive UI preferences persist.
 - Android screenshot privacy: Settings > GoreeShield privacy > Allow screenshots (on by default after successful sign-in); switching off blocks screenshots and screen recording in app windows. Sign-in always protected. Only the local boolean preference is retained. Android/device policies can independently restrict capture.
 
+## Try it at home
+
+A practice copy with invented people and its own throwaway Radicale, on a Linux computer with Docker:
+
+```sh
+python3 practice/practice.py start     # sets it up and shows how to sign in
+python3 practice/practice.py stop      # keeps your changes
+python3 practice/practice.py remove    # removes it with everything in it
+```
+
+It opens at `http://localhost:8787`, on that computer only. It never contacts another Radicale, changes no network setting and doesn't start by itself. Setting it up needs about 1.2 GB of free memory for a few minutes. After that each of its two containers may use at most 128 MB.
+
 ## Layout
 
 - web/ — React/Vite app, source-only UI components and vCard/CardDAV tests.
 - server/ — fixed-destination same-origin Python gateway to the operator's explicitly configured HTTPS CardDAV origin; loopback-only by default. Does not store user records.
 - android/ — native Compose, direct TLS CardDAV via OkHttp, separate package com.goreecloud.contacts.dav to avoid overwriting the legacy Android Defaults contacts app.
+- practice/ — the practice copy: one command, its two containers and the invented people.
 - tests/ — gateway regression checks; docs/ — architecture and validation.
 
 ## Build and run
