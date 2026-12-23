@@ -6,6 +6,10 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 
 ![The web app on a phone, in light and dark. All people are invented.](docs/images/web-phone.png)
 
+![Editing a contact on a computer. Save stays at the top while the page scrolls.](docs/images/web-edit.png)
+
+![Signing in, editing and settings on a phone.](docs/images/web-phone-tasks.png)
+
 ## Implemented
 
 - Sign in to the existing Radicale HTTPS endpoint; list and create owned address books.
@@ -33,6 +37,7 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 - First-party Contacts identity: pinned central Brand Assets commit 76ad94bd496440f67bfee89282d04e64db8821da; exact SVG for header and favicon and source-derived Android vector/adaptive launcher icon. Refreshed responsive directory and editor, native action menu and avatar list, persistent editor action row. Founder visual approval and physical launcher acceptance pending.
 
 - Web contact experience: floating navigation (a rail on a computer, a bar on a phone), a list in lettered parts, and one person or group shown large and read-only, with an explicit Edit. Call, message and email open your own apps, only from plain values and only when pressed. Copy buttons, one-tap favorite and archive with the same revision guard as the editor, arrow keys in the list. Light, dark, high-contrast and reduced-transparency displays. Address-book tools are in the More menu and sorting is beside the search field.
+- Web editing, imports, Trash, managing and settings share one layout: the main action stays at the top, imports and Trash show the whole contact before you decide, and settings are grouped with an About part (version, help, reports, source and licenses). An unsaved draft is never dropped without asking. The browser's Back button closes one screen at a time.
 - Native contact experience: alphabetically sectioned directory with search, floating add action, shared GC UI four-destination navigation, dedicated read-only contact/group profiles, explicit edit, per-number dial/message and per-address email compose via a device chooser, one-field-per-value editor, unsaved-change confirmation, favorite/archive/share actions. No automatic call or transmission.
 - Android screenshot-driven polish: theme-aware system bars, compact address-book selector with full source names in its menu, icon-led actions, distinct loading/error/empty states, direct empty-state create/import, labeled floating action, compact editor with expandable optional sections and top Save.
 - Native Android contact photos: explicit system photo picker, JPEG/PNG/WebP selection up to 12 MiB and bounded dimensions; resize to 384px longest side and encode JPEG at most 96 KiB. Saved within the existing CardDAV vCard; no remote photo downloads, persistent URI grants or new permissions. Bounded embedded vCard 3.0 JPEG/PNG PHOTO properties may be imported on both clients; both clients now render and edit compatible embedded photos. Selected-field sharing excludes photos. vCard 4.0 photo replacement/import is blocked because the current Radicale/vobject stack truncates data URIs; photo removal is permitted. Existing unsupported photos remain opaque.

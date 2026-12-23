@@ -172,4 +172,16 @@ Local regression: 58 Android unit tests, 48 web unit tests, six gateway tests, f
 - Favorite and archive from the person view use the same `If-Match` write as the editor. Tested: only that one property changes, no other card changes, and a card changed elsewhere is refused.
 - GC UI web tokens and components moved from cc3e1042 to v1.1.0. The gateway's content policy is unchanged and the page runs under it without a warning.
 - Checks: 69 web unit tests, 6 gateway and brand tests, and the full Chromium run, all with invented contacts. The run now finds controls by accessible name and only when visible, opens a menu before using it, and also covers the person view, links, focus on phone pages, arrow keys, Escape, and widths from 320 to 1600.
-- Not checked: a real phone, a screen reader, Safari and Firefox, and the founder's visual acceptance. On a phone, the browser's own Back button still leaves the app, as before; use the arrow at the top.
+- Not checked: a real phone, a screen reader, Safari and Firefox, and the founder's visual acceptance. The browser's own Back button was not handled here; the next part handles it.
+
+## Web: the remaining screens (2026-12-22)
+
+- Editing, both imports, Trash, managing several contacts, settings and sign-in follow the same design. The editor moved to `web/src/editor.jsx` and the other screens to `web/src/panels.jsx`; reads and writes stay in `main.jsx` and did not change.
+- Unsaved drafts: Cancel, Back, Sign out, closing or reloading the page ask first. Before, a draft was dropped without a question.
+- Back closes one screen at a time. The history entry holds only a marker, never a contact, and the address does not change. After closing a screen with its own button, one extra press of Back can do nothing.
+- Imports and Trash show every field as plain text without links. A bulk import with nothing new can no longer be confirmed.
+- Birthday and anniversary use the browser's calendar for full dates. A partial or unusual imported date stays editable as text.
+- About links to GitHub open only when pressed, in a new tab, without a referrer.
+- The sign-in and account code is unchanged on purpose, so the open server-choice changes (#30 and #31) can still be merged. Those parts are restyled from the stylesheet.
+- Checks: 69 web unit tests, 6 gateway and brand tests and the full Chromium run, all with invented contacts. New in the run: the draft guard, Back on phone and computer, Save in reach at the end of a long form, read-only Trash, and every task screen at five widths with targets of at least 44 pixels.
+- Not checked: a real phone, a screen reader, Safari and Firefox, and the founder's visual acceptance.

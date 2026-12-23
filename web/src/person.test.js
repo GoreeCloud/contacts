@@ -58,7 +58,7 @@ test("the short status never hides a failed read",()=>{
  assert.match(shortRead({phase:"ready",lastSuccess:0}),/^Updated .*\d/);assert.equal(shortRead({phase:"failed",lastSuccess:1}),"Not up to date");assert.equal(shortRead({phase:"idle",lastSuccess:null}),"");
 });
 test("every icon used in the app exists",()=>{
- const source=["main.jsx","person.jsx","ui.jsx","person.js"].map(f=>readFileSync(new URL(f,import.meta.url),"utf8")).join("\n");
+ const source=["main.jsx","person.jsx","ui.jsx","person.js","editor.jsx","panels.jsx"].map(f=>readFileSync(new URL(f,import.meta.url),"utf8")).join("\n");
  const names=[...source.matchAll(/(?:Icon name=|icon=)"([a-z-]+)"/g),...source.matchAll(/add\("([a-z-]+)"/g)].map(m=>m[1]);assert.ok(names.length>30);
  for(const n of names)assert.ok(GC[n]||KEYLINE[n],n);
 });
