@@ -18,6 +18,15 @@ export function readLabel(status){
  default:return "No address book selected";
  }
 }
+// The same fact in a few words, for the line under the title.
+export function shortRead(status){
+ switch(status.phase){
+ case "reading":return "Updating…";
+ case "ready":return "Updated "+new Date(status.lastSuccess).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+ case "failed":return "Not up to date";
+ default:return "";
+ }
+}
 
 export const AUTO_INTERVAL_MS=60_000;
 export function autoDue(status,now){
