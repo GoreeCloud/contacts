@@ -49,30 +49,32 @@ export function ManagePanel({cards,groups,busy,onCancel,onApply}){
  </section>;
 }
 
+// Browsers offer to save a filled password field that leaves the page. A backup passphrase is not this website's password, so it is emptied first.
+const wipe=form=>form?.querySelectorAll("input[type=password]").forEach(i=>{i.value="";});
 export function BackupPanel({bookName,disabled,onExport}){
  const [expanded,Expand]=S(false),[pass,Pass]=S(""),[again,Again]=S("");
- function clear(){Pass("");Again("");Expand(false)}
- return !expanded?<div className="setting"><div><strong>Encrypted backup</strong><p>One file with everything in {bookName}, locked with a passphrase.</p></div><button type="button" aria-label="Encrypted backup" disabled={disabled} onClick={()=>Expand(true)}>Create</button></div>:<form className="setting-form" onSubmit={e=>{e.preventDefault();if(disabled||pass.length<12||pass.length>256||pass!==again)return;const secret=pass;clear();onExport(secret)}}>
+ function clear(form){wipe(form);Pass("");Again("");Expand(false)}
+ return !expanded?<div className="setting"><div><strong>Encrypted backup</strong><p>One file with everything in {bookName}, locked with a passphrase.</p></div><button type="button" aria-label="Encrypted backup" disabled={disabled} onClick={()=>Expand(true)}>Create</button></div>:<form className="setting-form" onSubmit={e=>{e.preventDefault();if(disabled||pass.length<12||pass.length>256||pass!==again)return;const secret=pass;clear(e.currentTarget);onExport(secret)}}>
  <h3>Encrypted backup of {bookName}</h3><p className="quiet">Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are downloaded. Recovery can add missing supported contacts and separately restore simple groups. Unsupported records are excluded.</p>
  <p><strong>A lost passphrase cannot be recovered.</strong> Use at least 12 characters, and not your Radicale password.</p>
  <label>Backup passphrase<input type="password" autoComplete="new-password" minLength={12} maxLength={256} value={pass} onChange={e=>Pass(e.target.value)} required disabled={disabled}/></label>
  <label>Confirm backup passphrase<input type="password" autoComplete="new-password" minLength={12} maxLength={256} value={again} onChange={e=>Again(e.target.value)} required disabled={disabled}/></label>
  {again&&pass!==again&&again.length>=pass.length&&<p className="problem">The two passphrases are different.</p>}
- <div className="row"><button className="tonal" disabled={disabled||pass.length<12||pass.length>256||pass!==again}>Encrypt and save</button><button type="button" disabled={disabled} onClick={clear}>Cancel backup</button></div></form>;
+ <div className="row"><button className="tonal" disabled={disabled||pass.length<12||pass.length>256||pass!==again}>Encrypt and save</button><button type="button" disabled={disabled} onClick={e=>clear(e.currentTarget.form)}>Cancel backup</button></div></form>;
 }
 export function RecoveryPanel({bookName,disabled,onPreview,onRestore,onGroup}){
  const [file,File]=S(null),[pass,Pass]=S(""),[review,Review]=S(null);
- function clear(){File(null);Pass("");Review(null)}
- return <div className="setting-form recovery">{!review?<form onSubmit={e=>{e.preventDefault();if(disabled||!file||pass.length<12||pass.length>256)return;const selected=file,secret=pass;clear();onPreview(selected,secret,Review);}}>
+ function clear(form){wipe(form);File(null);Pass("");Review(null)}
+ return <div className="setting-form recovery">{!review?<form onSubmit={e=>{e.preventDefault();if(disabled||!file||pass.length<12||pass.length>256)return;const selected=file,secret=pass;clear(e.currentTarget);onPreview(selected,secret,Review);}}>
  <div className="setting"><div><strong>Recover from a backup</strong><p>The file is opened here first. You review it before anything is added to {bookName}.</p></div><label className="file-button" aria-disabled={disabled}><Icon name="folder"/>{file?"Change file":"Choose file"}<input id="encrypted-recovery-file" aria-label="Encrypted backup file" type="file" accept=".gccbackup,application/octet-stream" disabled={disabled} onChange={e=>{File(e.target.files?.[0]||null);e.target.value="";Pass("");}}/></label></div>
  {file&&<><p className="quiet">Backup selected.</p><label>Recovery passphrase<input type="password" autoComplete="off" minLength={12} maxLength={256} value={pass} onChange={e=>Pass(e.target.value)} required disabled={disabled}/></label>
- <div className="row"><button className="tonal" disabled={disabled||pass.length<12||pass.length>256}>Unlock and review</button><button type="button" disabled={disabled} onClick={clear}>Cancel recovery</button></div></>}</form>:<>
+ <div className="row"><button className="tonal" disabled={disabled||pass.length<12||pass.length>256}>Unlock and review</button><button type="button" disabled={disabled} onClick={e=>clear(e.currentTarget.form)}>Cancel recovery</button></div></>}</form>:<>
  <h3>Review backup recovery</h3><p>{review.plan.ready.length} missing contacts · {review.plan.skipped.length} already in this book</p>
  <p className="quiet">{review.data.groups} group records · {review.data.groups-review.data.groupCards.length} unsupported groups · {review.data.unsupported} unsupported contacts</p>
  <ul className="people">{review.data.contacts.map(c=>{const skip=review.plan.skipped.some(x=>x.uid===c.uid);return <li key={c.uid}><Avatar card={c}/><strong>{c.name}</strong><span className={"badge"+(skip?"":" on")}>{skip?"Skip":"Add"}</span></li>;})}</ul>
  <p className="quiet">Only the missing contacts are added, with their private fields and their Trash or archive state. Nothing is overwritten. If one fails, the rest stop.</p>
  {!withinRecoveryLimits(review.plan.ready)&&<p className="quiet">Recovery requires 1–50 missing supported contacts totaling at most 4 MiB. Larger recoveries are not supported yet.</p>}
- <div className="row"><button type="button" className="tonal" disabled={disabled||!withinRecoveryLimits(review.plan.ready)} onClick={()=>{const ready=review.plan.ready;clear();onRestore(ready)}}>Restore missing contacts</button><button type="button" disabled={disabled} onClick={clear}>Cancel recovery</button></div>
+ <div className="row"><button type="button" className="tonal" disabled={disabled||!withinRecoveryLimits(review.plan.ready)} onClick={()=>{const ready=review.plan.ready;clear();onRestore(ready)}}>Restore missing contacts</button><button type="button" disabled={disabled} onClick={()=>clear()}>Cancel recovery</button></div>
  {review.groupPlans.length>0&&<><h3>Groups</h3><p className="quiet">Restore missing contacts first, then open this backup again. Only verified active people in this book can be linked. Groups that already exist are skipped.</p><ul className="people">{review.groupPlans.map(plan=><li key={plan.group.uid}><Avatar card={plan.group}/><div><strong>{plan.group.name}</strong><small>{plan.status}{plan.ready&&": "+(plan.members.length?plan.members.map(c=>c.name).join(", "):"no members")}</small></div>{plan.ready&&<button type="button" aria-label={"Restore group: "+plan.group.name} disabled={disabled} onClick={()=>{clear();onGroup(plan)}}>Restore</button>}</li>)}</ul></>}</>}
  </div>;
 }

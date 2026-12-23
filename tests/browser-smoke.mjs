@@ -124,14 +124,16 @@ try{
  assert.ok(await js('[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==="Encrypt and save").disabled'));
  await click('Cancel backup');assert.equal((await fs.readdir(download)).length,1);
  await click('Encrypted backup');await input('Backup passphrase','fixture-backup-only');await input('Confirm backup passphrase','fixture-backup-only');
- const encryptedBefore=reports;await click('Encrypt and save');await wait(has('Encrypted backup prepared'));
+ // The passphrase boxes are empty before they leave the page, so the browser does not offer to save them as this website's password.
+ const hold='(()=>{window.boxes=[...document.querySelectorAll("input[type=password]")];return boxes.length>0&&boxes.every(i=>i.value)})()',emptied='boxes.every(i=>!i.isConnected&&!i.value)';assert.ok(await js(hold));
+ const encryptedBefore=reports;await click('Encrypt and save');await wait(has('Encrypted backup prepared'));assert.ok(await js(emptied));
  let backup;for(let i=0;i<100;i++){backup=(await fs.readdir(download)).find(x=>x.endsWith('.gccbackup'));if(backup)break;await pause(100);}
  assert.ok(backup);assert.ok(reports>encryptedBefore);const encrypted=await fs.readFile(path.join(download,backup));assert.ok(!encrypted.includes(Buffer.from('Updated Contact')));
  const {open:openBackup}=await import('../web/src/offline-envelope.js');assert.equal(new TextDecoder().decode(await openBackup(new Uint8Array(encrypted),'fixture-backup-only')),data);
  assert.equal(cards.size,2);
  await cdp('DOM.enable');
  async function chooseBackup(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#encrypted-recovery-file'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[path.join(download,backup)]});await wait(has('Backup selected.'));}
- await chooseBackup();await input('Recovery passphrase','wrong-passphrase');await click('Unlock and review');await wait(has('wrong passphrase or damaged file'));assert.equal(cards.size,2);
+ await chooseBackup();await input('Recovery passphrase','wrong-passphrase');assert.ok(await js(hold));await click('Unlock and review');await wait(has('wrong passphrase or damaged file'));assert.ok(await js(emptied));assert.equal(cards.size,2);
  await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('Review backup recovery'));await wait(has('0 missing contacts · 1 already in this book'));assert.ok(await js(has('1 group records · 0 unsupported groups · 0 unsupported contacts')));assert.ok(await js(has('Skip existing UID')));
  assert.ok(await js('[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==="Restore missing contacts").disabled'));assert.equal(cards.size,2);await click('Cancel recovery');
  // Simulate an independently deleted group in the synthetic server, never a real contact.
@@ -190,6 +192,9 @@ try{
  await selectDetail('Address type','home');
  await selectDetail('Phone type','CELL');await click('Add phone number');await input('Phone numbers 2','5550102');
  await js('(()=>{const labels=[...document.querySelectorAll("label")].filter(e=>e.textContent.startsWith("Phone type"));const e=labels[1].querySelector("select");e.value="WORK";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+ // Only one phone number is the preferred one.
+ const stars=()=>js('[...document.querySelectorAll("label.prefer")].filter(l=>l.textContent.includes("phone")).map(l=>l.querySelector("input").checked)'),star=i=>js('[...document.querySelectorAll("label.prefer")].filter(l=>l.textContent.includes("phone"))['+i+'].querySelector("input").click()');
+ await star(1);assert.deepEqual(await stars(),[false,true]);await star(0);assert.deepEqual(await stars(),[true,false]);await star(0);assert.deepEqual(await stars(),[false,false]);
  await selectDetail('Email type','WORK');
  await js('document.querySelector(".name-details summary").click()');
  await input('First name','Élodie');await input('Last name','Example');

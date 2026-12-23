@@ -241,3 +241,10 @@ The phone then showed a saved contact with a photo, a new group with four member
 - People to choose from in a group were in the order of their files. They are now in order of name. The Chromium run checks this and fails without it.
 - On Groups, the round button started a contact. It now starts a group.
 - Settings and the menu use plainer words, such as "Keep the list up to date" and "Import several contacts". What they do did not change.
+
+## One preferred number, and backup passphrases (2026-12-23)
+
+On the phone, a contact was edited, six people joined a group, and an encrypted backup was made. Two things were fixed after that:
+
+- **Two phone numbers could both be preferred.** Choosing one now takes it from the others. A contact that already has two keeps them until one is chosen, and fields that the app keeps as they came are not changed.
+- **Firefox offered to save the backup passphrase as this website's password.** It does that when a filled password box leaves the page. The boxes for backup and recovery are now emptied first. The Chromium run checks that they are empty. Whether Firefox still asks can only be seen on the phone.

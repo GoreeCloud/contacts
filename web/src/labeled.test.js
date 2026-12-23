@@ -25,3 +25,11 @@ test("new typed fields and control characters",()=>{
  const raw=makeCard(data);assert.match(raw,/TEL;TYPE=CELL:123/);assert.match(raw,/EMAIL;TYPE=WORK:test@example.invalid/);
  assert.throws(()=>makeCard({...data,phoneEdits:[{...data.phoneEdits[0],value:"123\nFN:fake"}]}));
 });
+
+test("choosing a preferred value takes it from the others, but not from a kept field",async()=>{
+ const {prefer}=await import("./labeled.js");
+ const rows=[{value:"1",preferred:true,editable:true},{value:"2",preferred:false,editable:true},{value:"3",preferred:true,editable:false}];
+ assert.deepEqual(prefer(rows,1,true).map(r=>r.preferred),[false,true,true]);
+ assert.deepEqual(prefer(rows,0,false).map(r=>r.preferred),[false,false,true]);
+ assert.deepEqual(rows.map(r=>r.preferred),[true,false,true]);
+});
