@@ -161,3 +161,27 @@ Local regression: 58 Android unit tests, 48 web unit tests, six gateway tests, f
 - Separate strict parser permits ordinary vCard 3.0 legacy or vCard 4.0 standard group records (64 KiB, 50 members) and basic unparameterized metadata. Unknown properties, mixed group formats, nested or duplicate members, missing/ambiguous/inactive members and weak revisions are blocked. Group recovery is not a transaction across resources; another client can change a member after preflight.
 - VPS Mesh isolated Radicale 3.9.2 container (existing image SHA-256 8e10141778141cc53eacfa77101e37f6476ef9b90e87e74069588e62a01f68df), nonroot, read-only root filesystem, tmpfs only, no external network or host ports, synthetic account/collection: both formats returned create 201/read 200, exact UID/name/member reference retained, same-path conditional create rejected with 412, same-UID different-path create rejected with 409; original member bytes and ETag unchanged. Container removed after test. Production data untouched. First isolated launch using the wrong interpreter path failed; corrected to the image's /app/bin/python entrypoint.
 - Hosted browser acceptance and handset testing remain separate release gates.
+
+
+## Web: people first (2026-12-22)
+
+- New web layout from the design in GoreeCloud/USML `examples/screens/contacts.usml`: floating navigation, lettered list, one person or group shown large and read-only. Editing, imports, settings and sign-in keep their structure and lose their boxes; they are the next change. Android is unchanged.
+- Opening a row now shows the person first; Edit is a second step. Contacts in Trash still open straight to Restore or Delete permanently.
+- A read after saving, or by Refresh, keeps the current list on screen with its controls disabled until the server answers. A failed read still clears it.
+- `tel:`, `sms:`, `mailto:` and `http(s):` links are built only from plain values and tested against extra headers, extra recipients, dial codes, other schemes and embedded passwords. Anything else is shown as text. Nothing is opened, sent or fetched by itself.
+- Favorite and archive from the person view use the same `If-Match` write as the editor. Tested: only that one property changes, no other card changes, and a card changed elsewhere is refused.
+- GC UI web tokens and components moved from cc3e1042 to v1.1.0. The gateway's content policy is unchanged and the page runs under it without a warning.
+- Checks: 69 web unit tests, 6 gateway and brand tests, and the full Chromium run, all with invented contacts. The run now finds controls by accessible name and only when visible, opens a menu before using it, and also covers the person view, links, focus on phone pages, arrow keys, Escape, and widths from 320 to 1600.
+- Not checked: a real phone, a screen reader, Safari and Firefox, and the founder's visual acceptance. The browser's own Back button was not handled here; the next part handles it.
+
+## Web: the remaining screens (2026-12-22)
+
+- Editing, both imports, Trash, managing several contacts, settings and sign-in follow the same design. The editor moved to `web/src/editor.jsx` and the other screens to `web/src/panels.jsx`; reads and writes stay in `main.jsx` and did not change.
+- Unsaved drafts: Cancel, Back, Sign out, closing or reloading the page ask first. Before, a draft was dropped without a question.
+- Back closes one screen at a time. The history entry holds only a marker, never a contact, and the address does not change. After closing a screen with its own button, one extra press of Back can do nothing.
+- Imports and Trash show every field as plain text without links. A bulk import with nothing new can no longer be confirmed.
+- Birthday and anniversary use the browser's calendar for full dates. A partial or unusual imported date stays editable as text.
+- About links to GitHub open only when pressed, in a new tab, without a referrer.
+- The sign-in and account code is unchanged on purpose, so the open server-choice changes (#30 and #31) can still be merged. Those parts are restyled from the stylesheet.
+- Checks: 69 web unit tests, 6 gateway and brand tests and the full Chromium run, all with invented contacts. New in the run: the draft guard, Back on phone and computer, Save in reach at the end of a long form, read-only Trash, and every task screen at five widths with targets of at least 44 pixels.
+- Not checked: a real phone, a screen reader, Safari and Firefox, and the founder's visual acceptance.

@@ -5,6 +5,14 @@
 
 Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.27 development preview — not a production release.**
 
+![The web app on a computer: a floating rail, the lettered list and one person shown large. All people are invented.](docs/images/web-desktop.png)
+
+![The web app on a phone, in light and dark. All people are invented.](docs/images/web-phone.png)
+
+![Editing a contact on a computer. Save stays at the top while the page scrolls.](docs/images/web-edit.png)
+
+![Signing in, editing and settings on a phone.](docs/images/web-phone-tasks.png)
+
 ## Implemented
 
 - Android sign-in requires the operator’s explicitly entered HTTPS CardDAV origin and own credentials; list and create owned address books. No Android owner-hosted default. Web sign-in also requires an explicit server origin matching the independently configured gateway.
@@ -28,9 +36,11 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 - Labeled phone and email fields on both clients: Mobile, Home, Work, Fax, Pager and Other for phone; Home, Work and Other for email. Individual edits retain unchanged source properties, and grouped, multi-type or otherwise unsupported fields are read-only and preserved. vCard 4 TEL URI values remain read-only; simple text-valued TEL and EMAIL are editable.
 - Multiple phone/email fields, organization, notes, search and group filtering; refresh explicitly reads the server. ETag conditional changes reject stale writes/deletes.
 - No external cloud, analytics, credentials in source, third-party API calls, device contacts access or automatic device contact uploads.
-- GC UI source adoption: pinned upstream commit cc3e1042dcb13a1c821661ba232c734f230237b6, web tokens/components and native Material 3 Expressive adapter; MIT licenses retained. Existing Lagoon palette selected on both clients; visual/device acceptance pending.
+- GC UI source adoption: web tokens/components pinned to v1.1.0 (62ba36999a7adde2636e69a6492d129012029a38), native Material 3 Expressive adapter to cc3e1042dcb13a1c821661ba232c734f230237b6; web icons from GC UI and the Keyline set it ships (`web/public/assets/keyline-LICENSE.txt`); MIT licenses retained. Existing Lagoon palette selected on both clients; visual/device acceptance pending.
 - First-party Contacts identity: pinned central Brand Assets commit 76ad94bd496440f67bfee89282d04e64db8821da; exact SVG for header and favicon and source-derived Android vector/adaptive launcher icon. Refreshed responsive directory and editor, native action menu and avatar list, persistent editor action row. Founder visual approval and physical launcher acceptance pending.
 
+- Web contact experience: floating navigation (a rail on a computer, a bar on a phone), a list in lettered parts, and one person or group shown large and read-only, with an explicit Edit. Call, message and email open your own apps, only from plain values and only when pressed. Copy buttons, one-tap favorite and archive with the same revision guard as the editor, arrow keys in the list. Light, dark, high-contrast and reduced-transparency displays. Address-book tools are in the More menu and sorting is beside the search field.
+- Web editing, imports, Trash, managing and settings share one layout: the main action stays at the top, imports and Trash show the whole contact before you decide, and settings are grouped with an About part (version, help, reports, source and licenses). An unsaved draft is never dropped without asking. The browser's Back button closes one screen at a time.
 - Native contact experience: alphabetically sectioned directory with search, floating add action, shared GC UI four-destination navigation, dedicated read-only contact/group profiles, explicit edit, per-number dial/message and per-address email compose via a device chooser, one-field-per-value editor, unsaved-change confirmation, favorite/archive/share actions. No automatic call or transmission.
 - Android screenshot-driven polish: theme-aware system bars, compact address-book selector with full source names in its menu, icon-led actions, distinct loading/error/empty states, direct empty-state create/import, labeled floating action, compact editor with expandable optional sections and top Save.
 - Native Android contact photos: explicit system photo picker, JPEG/PNG/WebP selection up to 12 MiB and bounded dimensions; resize to 384px longest side and encode JPEG at most 96 KiB. Saved within the existing CardDAV vCard; no remote photo downloads, persistent URI grants or new permissions. Bounded embedded vCard 3.0 JPEG/PNG PHOTO properties may be imported on both clients; both clients now render and edit compatible embedded photos. Selected-field sharing excludes photos. vCard 4.0 photo replacement/import is blocked because the current Radicale/vobject stack truncates data URIs; photo removal is permitted. Existing unsupported photos remain opaque.
