@@ -233,3 +233,11 @@ The founder opened the practice copy in Firefox on Android, through SSH. Lists, 
 ## The page stays in place (2026-12-23)
 
 With the bar visible, the phone showed the whole page moved up: title and search cut off, and a gap under the bar. The hidden "Favorite" label of a contact far down the list was not held by the list, so it stuck out below the window and made the page itself scroll, in every browser and size. Each pane now holds its own hidden labels, and the page clips at its edge. The Chromium run adds 26 favorites and checks on a phone and a wide window that only the list scrolls. It fails with the styles from before.
+
+## Groups and settings on the phone (2026-12-23)
+
+The phone then showed a saved contact with a photo, a new group with four members, and the dark theme, all correct, and the title, search and bar stayed in place. Changed after that:
+
+- People to choose from in a group were in the order of their files. They are now in order of name. The Chromium run checks this and fails without it.
+- On Groups, the round button started a contact. It now starts a group.
+- Settings and the menu use plainer words, such as "Keep the list up to date" and "Import several contacts". What they do did not change.

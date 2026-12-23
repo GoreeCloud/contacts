@@ -8,10 +8,10 @@ test("directory status tracks successful reads, failures and collection isolatio
  assert.equal(started.lastSuccess,null);
  const ready=finishRead(started,123);
  assert.equal(ready.phase,"ready");
- assert.match(readLabel(ready),/^Last successful read:/);
+ assert.match(readLabel(ready),/^Last updated:/);
  const failed=failRead(startRead(ready,"/a/"));
  assert.equal(failed.lastSuccess,123);
- assert.match(readLabel(failed),/^Read failed/);
+ assert.match(readLabel(failed),/^Couldn't update/);
  assert.equal(startRead(failed,"/b/").lastSuccess,null);
  assert.deepEqual(startRead(failed,""),initial);
  assert.deepEqual(finishRead(initial,1),initial);

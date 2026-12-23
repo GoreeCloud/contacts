@@ -110,8 +110,8 @@ try{
  await click('New contact');await wait(has('Create contact'));assert.ok(await js('getComputedStyle(document.querySelector(".list-pane")).display==="none"&&getComputedStyle(document.querySelector(".bar")).display==="none"&&document.documentElement.scrollWidth<=innerWidth'));
  await click('Cancel');await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await click('New contact');await input('Name','Synthetic Contact');await input('Email addresses','fixture@example.invalid');await click('Save');await wait(has('Synthetic Contact'));assert.equal(cards.size,1);
- await wait(has('Last successful read:'));failReport=true;await click('Refresh');await wait(has('Read failed'));assert.ok(await js('!document.querySelector(".entry")'));assert.ok(await js(has('Address book not loaded. Refresh to retry.')));assert.equal(cards.size,1);failReport=false;await click('Refresh');await wait(has('Synthetic Contact'));await wait(has('Last successful read:'));
- duplicateReport=true;await click('Refresh');await wait(has('Read failed'));assert.ok(await js('!document.querySelector(".entry")'));assert.equal(cards.size,1);duplicateReport=false;await click('Refresh');await wait(has('Synthetic Contact'));
+ await wait(has('Last updated:'));failReport=true;await click('Refresh');await wait(has("Couldn't update"));assert.ok(await js('!document.querySelector(".entry")'));assert.ok(await js(has('Address book not loaded. Refresh to retry.')));assert.equal(cards.size,1);failReport=false;await click('Refresh');await wait(has('Synthetic Contact'));await wait(has('Last updated:'));
+ duplicateReport=true;await click('Refresh');await wait(has("Couldn't update"));assert.ok(await js('!document.querySelector(".entry")'));assert.equal(cards.size,1);duplicateReport=false;await click('Refresh');await wait(has('Synthetic Contact'));
  await click('New group');await input('Name','Synthetic Group');await js('document.querySelector("input[type=checkbox]").click()');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
  const group=[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.match(group.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:/);
  await click('Synthetic Group');await wait(has('Synthetic Contact'));
@@ -213,12 +213,12 @@ try{
  await edit();await choosePhoto();await click('Save');
  await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry .avatar img")&&document.querySelector(".entry .avatar img").naturalWidth===1');
  assert.match(detailCard(),/PHOTO;ENCODING=b;TYPE=JPEG:/);
- await click('Settings');await wait(has('Appearance and directory'));
+ await click('Settings');await wait(has('Appearance'));
  await js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Theme")).querySelector("select");e.value="dark";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
  await wait('getComputedStyle(document.documentElement).getPropertyValue("--gc-brand").trim()==="#8BE7F1"');
- await toggle('Show contact photos in directory');await toggle('Show secondary contact details');await click('Done');
+ await toggle('Show photos in the list');await toggle('Show details under names');await click('Done');
  await wait('!!document.querySelector(".entry")&&!document.querySelector(".entry .avatar img")&&!document.querySelector(".entry small")');
- await click('Settings');await toggle('Show contact photos in directory');await toggle('Show secondary contact details');await click('Done');
+ await click('Settings');await toggle('Show photos in the list');await toggle('Show details under names');await click('Done');
  await wait('!!document.querySelector(".entry .avatar img")&&document.querySelector(".entry .avatar img").naturalWidth===1&&!!document.querySelector(".entry small")');
 
  assert.match(detailCard(),/NOTE:private fixture/);
@@ -255,12 +255,12 @@ try{
  await chooseDestination();destinationAvailable=false;await click('Create copy');await wait(has('Unsupported destination'));assert.equal(destinationCards.size,0);assert.equal(detailCard(),original);
  destinationAvailable=true;await click('Create copy');await wait(has('Contact copy created in destination address book.'));assert.equal(destinationCards.size,1);assert.equal(cards.size,count+1);assert.equal(detailCard(),original);
  const crossCopy=[...destinationCards.values()][0];assert.match(crossCopy,/FN:Élodie Example/);assert.doesNotMatch(crossCopy,/UID:fixture-import|NOTE:|PHOTO|X-GOREECLOUD/);
- await click('Settings');await toggle('Compact directory');await click('Done');
+ await click('Settings');await toggle('Compact list');await click('Done');
  assert.ok(await js('document.querySelector(".directory-panel").classList.contains("compact-directory")'));
  assert.ok(await js('document.querySelector(".entry").getBoundingClientRect().height>=48'));
  await select('Jump to section','N');
  assert.ok(await js('document.activeElement.classList.contains("entry")&&document.activeElement.textContent.includes("New Batch")'));
- await click('Settings');await toggle('Compact directory');await click('Done');
+ await click('Settings');await toggle('Compact list');await click('Done');
  assert.ok(await js('!document.querySelector(".directory-panel").classList.contains("compact-directory")'));
  // Bulk management: verify all revisions first, no writes on stale selection, then bounded partial outcomes.
  await click('Manage contacts');await click('Select first 25');await click('Review selection');await click('Back to selection');await click('Cancel management');
@@ -268,7 +268,7 @@ try{
  await click('Manage contacts');await toggle('First');await toggle('New Batch');await click('Review selection');
  const stale=[...cards.values()].find(v=>v.raw.includes('UID:bulk-new'));stale.tag='"bulk-external"';
  await click('Confirm changes');await wait(has('Contact changed elsewhere'));assert.deepEqual([...cards].map(([h,c])=>[h,c.raw]),bulkBefore);
- await click('Refresh');await wait(has('Last successful read:'));
+ await click('Refresh');await wait(has('Last updated:'));
  await click('Manage contacts');await toggle('First');await toggle('New Batch');await click('Review selection');
  failUid='bulk-new';await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set, 1 unconfirmed, 0 not attempted'));failUid=null;
  assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-first')).raw,/X-GOREECLOUD-FAVORITE:TRUE/);
@@ -281,7 +281,7 @@ try{
  await click('Archived');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set, 0 unconfirmed, 0 not attempted'));
  assert.doesNotMatch([...cards.values()].find(v=>v.raw.includes('UID:bulk-first')).raw,/X-GOREECLOUD-ARCHIVED:TRUE/);
  const restored=[...cards.values()].find(v=>v.raw.includes('UID:bulk-first'));restored.raw=restored.raw.replace('END:VCARD','X-GOREECLOUD-ARCHIVED:TRUE\r\nX-GOREECLOUD-TRASHED:TRUE\r\nEND:VCARD');restored.tag='"trash-fixture"';
- await click('Refresh');await wait(has('Last successful read:'));await click('Trash');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set, 0 unconfirmed, 0 not attempted'));
+ await click('Refresh');await wait(has('Last updated:'));await click('Trash');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set, 0 unconfirmed, 0 not attempted'));
  const restoredResult=[...cards.values()].find(v=>v.raw.includes('UID:bulk-first'));assert.doesNotMatch(restoredResult.raw,/X-GOREECLOUD-TRASHED:TRUE/);assert.match(restoredResult.raw,/X-GOREECLOUD-ARCHIVED:TRUE/);
  await click('Everyone');await edit('New Batch');await input('Name','Unsaved conflict draft');
  const conflictEntry=[...cards.values()].find(v=>v.raw.includes('UID:bulk-new'));conflictEntry.raw=conflictEntry.raw.replace('FN:New Batch','FN:Server Batch');conflictEntry.tag='"edit-conflict"';
@@ -295,7 +295,7 @@ try{
  await chooseManageAction('group-add');await chooseGroup();await toggle('New Batch');await click('Review selection');
  const groupRecord=[...cards.values()].find(v=>v.raw.includes('FN:Synthetic Group'));const oldGroupRaw=groupRecord.raw;groupRecord.tag='"external-group"';
  await click('Confirm changes');await wait(has('Contact changed elsewhere'));assert.equal(groupRecord.raw,oldGroupRaw);
- await click('Refresh');await wait(has('Last successful read:'));const contactsBefore=[...cards].filter(([,v])=>!v.raw.includes('FN:Synthetic Group')).map(([h,v])=>[h,v.raw,v.tag]);
+ await click('Refresh');await wait(has('Last updated:'));const contactsBefore=[...cards].filter(([,v])=>!v.raw.includes('FN:Synthetic Group')).map(([h,v])=>[h,v.raw,v.tag]);
  await click('Manage contacts');await chooseManageAction('group-add');await chooseGroup();await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set'));
  const changedGroup=[...cards.values()].find(v=>v.raw.includes('FN:Synthetic Group'));assert.match(changedGroup.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:bulk-new/);assert.deepEqual([...cards].filter(([,v])=>!v.raw.includes('FN:Synthetic Group')).map(([h,v])=>[h,v.raw,v.tag]),contactsBefore);
  await click('Manage contacts');await chooseManageAction('group-remove');await chooseGroup();await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('1 confirmed changed, 0 already set'));
@@ -338,16 +338,19 @@ try{
  // On a phone, Back goes from editing to the person, then to the list, and only then would leave.
  await cdp('Emulation.setDeviceMetricsOverride',NARROW);await wait('document.querySelector(".person").checkVisibility()');await click('Edit');await wait('!!document.querySelector("form.editor")');
  await js('history.back()');await wait('!document.querySelector(".editor")&&document.querySelector(".person").checkVisibility()');await js('history.back()');await wait('!document.querySelector(".person")&&document.querySelector(".list-pane").checkVisibility()');
- await click('Settings');await wait(has('Appearance and directory'));await js('history.back()');await wait('document.querySelector(".list-pane")?.checkVisibility()');assert.ok(await js('!JSON.stringify(history.state).includes("bulk")&&!location.href.includes("bulk")&&!location.hash'));
+ await click('Settings');await wait(has('Appearance'));await js('history.back()');await wait('document.querySelector(".list-pane")?.checkVisibility()');assert.ok(await js('!JSON.stringify(history.state).includes("bulk")&&!location.href.includes("bulk")&&!location.hash'));
  // Firefox on Android puts its address bar over the bottom of the window. The bar stays inside the part of the page that is visible.
  await js('document.querySelector("main").style.height="700px"');assert.deepEqual(await js('(()=>{const b=document.querySelector(".bar").getBoundingClientRect(),x=b.x+b.width/8,y=b.y+b.height/2;return [b.bottom<=700,b.top>600,document.elementFromPoint(x,y).closest("button").textContent]})()'),[true,true,'People']);await js('document.querySelector("main").style.height=""');
  // Archived, Trash and a group are not in the bar, so they have a way back on the page and with the browser's Back.
  for(const place of ['Archived','Trash']){for(const leave of [()=>click('Back to Everyone'),()=>js('history.back()')]){await click(place);await wait('document.querySelector(".list-head h2").textContent==='+JSON.stringify(place));await leave();await wait('document.querySelector(".list-head h2").textContent==="Everyone"');}}
  // Only the list scrolls, also when a favorite far down a long list has a label for screen readers.
- const long=[...'abcdefghijklmnopqrstuvwxyz'].map(x=>'/fixture/book/long-'+x+'.vcf');for(const h of long)cards.set(h,{raw:'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:'+h.slice(14,-4)+'\r\nFN:'+h.slice(19,20).toUpperCase()+' Long\r\nX-GOREECLOUD-FAVORITE:TRUE\r\nEND:VCARD\r\n',tag:'"long"'});
+ const long=[...'mbqzxcvnlkjhgfdsapoiuytrew'].map(x=>'/fixture/book/long-'+x+'.vcf');for(const h of long)cards.set(h,{raw:'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:'+h.slice(14,-4)+'\r\nFN:'+h.slice(19,20).toUpperCase()+' Long\r\nX-GOREECLOUD-FAVORITE:TRUE\r\nEND:VCARD\r\n',tag:'"long"'});
  const still='(()=>{const l=document.querySelector(".list-scroll");l.scrollTop=1e6;window.scrollTo(0,1e6);const r=[scrollY,document.querySelector("main").scrollTop,l.scrollTop>0,document.documentElement.scrollHeight<=innerHeight];l.scrollTop=0;return r})()';
  await click('Refresh');await wait(has('Z Long'));assert.deepEqual(await js(still),[0,0,true,true]);
  await cdp('Emulation.setDeviceMetricsOverride',WIDE);assert.deepEqual(await js(still),[0,0,true,true]);await view('Z Long');await wait('!!document.querySelector(".person")');assert.deepEqual(await js(still),[0,0,true,true]);await click('Edit');await wait('!!document.querySelector("form.editor")');assert.deepEqual(await js(still),[0,0,true,true]);await click('Cancel');
+ // On Groups the round button makes a group, and people to choose from are in order of name, not of file.
+ await cdp('Emulation.setDeviceMetricsOverride',NARROW);if(await js('document.querySelector(".person")?.checkVisibility()??false'))await click('Back to list');await js('[...document.querySelectorAll(".bar button")].find(b=>b.textContent==="Groups").click()');await wait('document.querySelector(".list-head h2").textContent==="Groups"');
+ await js('document.querySelector(".list-head>.primary").click()');await wait(has('Create group'));assert.deepEqual(await js('(()=>{const n=[...document.querySelectorAll(".pick li label>span:last-child")].map(l=>l.textContent.replace(/ \\((archived|in Trash)\\)$/,""));return [n.length>26,JSON.stringify(n)===JSON.stringify([...n].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:"base",numeric:true})))]})()'),[true,true]);await click('Cancel');await js('[...document.querySelectorAll(".bar button")].find(b=>b.textContent==="People").click()');
  await cdp('Emulation.setDeviceMetricsOverride',NARROW);if(await js('document.querySelector(".person")?.checkVisibility()??false'))await click('Back to list');for(const h of long)cards.delete(h);await click('Refresh');await wait('!document.body.innerText.includes("Z Long")');
  // Save stays in reach at the end of a long form, and every task screen fits every width.
  await view('New Batch');await click('Edit');await wait('!!document.querySelector("form.editor")');await js('document.querySelector(".pane").scrollTop=1e6');
@@ -367,9 +370,9 @@ try{
  // Control the clock and scheduled tick only in the synthetic test document.
  await cdp('Page.bringToFront');
  await js('(()=>{window.fixtureTimers=new Map();window.fixtureNow=Date.now;window.fixtureSetInterval=window.setInterval;window.fixtureClearInterval=window.clearInterval;window.setInterval=(fn,ms,...args)=>{if(ms!==5000)return window.fixtureSetInterval(fn,ms,...args);const id=window.fixtureSetInterval(()=>{},2147483647);window.fixtureTimers.set(id,fn);return id};window.clearInterval=id=>{window.fixtureTimers.delete(id);return window.fixtureClearInterval(id)};return true})()');
- await click('Settings');await wait(has('Automatic directory refresh'));
- assert.equal(await js('[...document.querySelectorAll("label")].find(l=>l.textContent.trim()==="Automatic directory refresh").querySelector("input").checked'),false);
- await toggle('Automatic directory refresh');await click('Done');
+ await click('Settings');await wait(has('Keep the list up to date'));
+ assert.equal(await js('[...document.querySelectorAll("label")].find(l=>l.textContent.trim()==="Keep the list up to date").querySelector("input").checked'),false);
+ await toggle('Keep the list up to date');await click('Done');
  await wait('window.fixtureTimers.size===1');
  const tick=()=>js('(()=>{document.activeElement?.blur();[...window.fixtureTimers.values()].forEach(f=>f());return true})()');
  const baseline=reports;
@@ -383,10 +386,10 @@ try{
  // Hidden documents must not initiate a read even when it is due.
  await js('Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"})');await tick();await pause(100);assert.equal(reports,duringEdit);
  await js('delete document.visibilityState');
- failReport=true;await tick();await wait(has('Read failed'));await wait('window.fixtureTimers.size===0');assert.equal(reports,duringEdit+1);
+ failReport=true;await tick();await wait(has("Couldn't update"));await wait('window.fixtureTimers.size===0');assert.equal(reports,duringEdit+1);
  await tick();await pause(100);assert.equal(reports,duringEdit+1);
- failReport=false;await click('Refresh');await wait(has('Last successful read:'));await wait('window.fixtureTimers.size===1');
- await click('Settings');await toggle('Automatic directory refresh');await click('Done');await wait('window.fixtureTimers.size===0');
+ failReport=false;await click('Refresh');await wait(has('Last updated:'));await wait('window.fixtureTimers.size===1');
+ await click('Settings');await toggle('Keep the list up to date');await click('Done');await wait('window.fixtureTimers.size===0');
  await js('(()=>{Date.now=window.fixtureNow;window.setInterval=window.fixtureSetInterval;window.clearInterval=window.fixtureClearInterval;return true})()');
  await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);assert.equal(await js('document.documentElement.dataset.gcTheme'),'auto');
  console.log('PASS Chromium: unsaved-draft guard, browser Back closes one screen at a time, task screens at five widths with 44px targets, read-only Trash, floating navigation, lettered list, read-only person and group view, safe links, one-tap favorite/archive with revision guard, menus and arrow keys, phone pages, branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale Trash rejection, recoverable Trash, restore, canceled and confirmed permanent delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, structured names and preferred/labeled phone/email edits, address and relationship add/edit/remove, photo picker/preview/cancel/save/avatar/remove, settings/theme/photo/detail preferences, selected-field sharing, bulk import/cancel/skip/partial failure, contact copy and non-destructive combine, failed read/retry, cross-book copy, section jump, compact directory, bulk management cancellation/stale/partial/success/archive/restoration, edit conflict recovery, bulk group membership, opt-in refresh interval/edit/hidden/error guards, sign-out and empty storage.');

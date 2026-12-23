@@ -10,11 +10,11 @@ export function failRead(previous){
  return previous.phase==="reading"?{...previous,phase:"failed"}:previous;
 }
 export function readLabel(status){
- const stamp=status.lastSuccess===null?null:new Date(status.lastSuccess).toLocaleString();
+ const stamp=status.lastSuccess===null?null:new Date(status.lastSuccess).toLocaleString([],{dateStyle:"medium",timeStyle:"short"});
  switch(status.phase){
  case "reading":return "Reading address book…";
- case "ready":return "Last successful read: "+stamp;
- case "failed":return "Read failed · "+(stamp?"last successful read: "+stamp:"no successful read this session");
+ case "ready":return "Last updated: "+stamp;
+ case "failed":return "Couldn't update · "+(stamp?"last updated: "+stamp:"not loaded yet");
  default:return "No address book selected";
  }
 }
