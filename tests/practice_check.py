@@ -36,6 +36,11 @@ assert sh("docker", "exec", radicale, "curl", "-sS", "-m", "5", "https://example
 own = sh("hostname", "-I").stdout.split()[0]; assert sh("curl", "-sS", "-m", "5", f"http://{own}:8799/", ok=False).returncode, "reachable from the network"
 assert c.ask("PUT", "/dav/practice/family/new.vcf", practice.card({"id": "new", "name": "Kept Person"}), Content_Type="text/vcard", If_None_Match="*")[0] == 201
 cmd("stop"); assert sh("curl", "-sS", "-m", "5", "http://localhost:8799/", ok=False).returncode; cmd("start"); assert "Kept Person" in people(c), "changes were lost"
+# An update builds the version in the folder, keeps the people and the password, and leaves no old image behind.
+assert json.loads(c.ask("GET", "/server.json")[1]) == {"server": "https://practice"}
+serve = ROOT / "server/serve.py"; images = lambda: sorted(sh("docker", "image", "ls", "-aq", "--no-trunc").stdout.split()); had = images()
+serve.write_text(serve.read_text() + "# changed\n"); assert info["password"] in cmd("update") and practice.saved() == info
+assert people(practice.Client(info)) == people(c) and len(images()) == len(had) and images() != had, (had, images())
 assert "Removed" in cmd("remove", "--yes") and "no practice copy" in cmd("status") and not practice.folder().exists()
 after = {k: sh("docker", *c).stdout for k, c in {"containers": ("ps", "-aq"), "volumes": ("volume", "ls", "-q"), "networks": ("network", "ls", "-q"), "images": ("image", "ls", "-aq")}.items()}
 assert before == after, (before, after)

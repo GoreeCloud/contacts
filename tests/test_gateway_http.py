@@ -54,6 +54,13 @@ class HttpGateway(unittest.TestCase):
         self.upstream.request.assert_called_once_with("PROPFIND","/alice/",body=XML,headers={"Authorization":AUTH,"Content-Type":"application/xml","Depth":"1"})
         self.upstream.close.assert_called_once()
 
+    def test_names_its_one_server(self):
+        status, headers, body = self.req("GET", "/server.json", extra={"Authorization": ""})
+        self.assertEqual((status, body), (200, b'{"server": "https://carddav.example"}'))
+        self.assertEqual((headers["Content-Type"], headers["Cache-Control"]), ("application/json", "no-store"))
+        self.assertEqual(self.req("GET", "/server.json?x=1")[0], 404)
+        self.factory.assert_not_called()
+
     def test_reject_wrong_scope_methods_and_csrf(self):
         cases = [
           ("PROPFIND","/dav/bob/",XML,{"Content-Type":"application/xml","Depth":"1"},403),

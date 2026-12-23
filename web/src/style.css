@@ -89,7 +89,7 @@ button.danger{color:var(--gc-negative)}
 /* The list */
 .list-pane{position:relative;z-index:1;container-type:inline-size;display:flex;flex-direction:column;min-height:0;border-inline-end:1px solid var(--gc-outline-soft)}
 .list-head{display:flex;align-items:center;gap:4px;padding:18px 16px 8px 20px}
-.list-head>div:first-child{flex:1;min-width:0}
+.list-title{flex:1;min-width:0}
 .list-head h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline-start:4px}
 .book-line{display:flex;align-items:center;gap:6px;color:var(--gc-text-soft);font-size:var(--gc-type-label);white-space:nowrap}
 .book-line label{min-width:0;font-weight:400;font-size:inherit}
@@ -275,6 +275,7 @@ legend+*{clear:both}
 .login{grid-row:2;display:grid;gap:var(--gc-space-4)}
 .login h2{font-size:var(--gc-type-title);line-height:1.12;letter-spacing:-.03em;text-wrap:balance}
 .login p{color:var(--gc-text-soft);font-size:var(--gc-type-support)}
+.login p strong{color:var(--gc-text);font-weight:600;overflow-wrap:anywhere}
 .login input{min-height:var(--gc-control-lg)}
 .login .primary{min-height:var(--gc-control-lg);margin-top:var(--gc-space-2);font-size:var(--gc-type-body)}
 .signed-out>.notice{grid-row:3;margin-block:var(--gc-space-4) 0}
@@ -294,13 +295,13 @@ legend+*{clear:both}
 }
 /* On a phone the list and the person are two pages, with a floating bar under the list. */
 @media(max-width:719px){
- .signed-in{grid-template-columns:minmax(0,1fr)}
+ .signed-in{position:relative;grid-template-columns:minmax(0,1fr)}
  .rail{display:none}
  .notice,.workspace,.settings-panel{grid-column:1}
  .workspace{grid-template-columns:minmax(0,1fr)}
  .list-pane{border:0}
  [data-page=detail] :is(.list-pane,.bar),[data-page=list] .pane{display:none}
- .list-head{padding:14px 12px 8px 16px}.list-head h2{font-size:var(--gc-type-title)}
+ .list-head{padding:14px 12px 8px 16px}.list-head>.narrow-only{margin-inline-start:-10px}.list-head h2{font-size:var(--gc-type-title)}
  .search-row{padding:4px 12px 8px 16px}
  .list-scroll{padding:0 12px 112px 12px}
  .settings-panel{padding-bottom:120px}
@@ -309,7 +310,8 @@ legend+*{clear:both}
  .task-bar{padding-top:10px}
  .person-head{gap:var(--gc-space-4)}
  .actions{justify-content:space-between;gap:var(--gc-space-3) var(--gc-space-2);max-width:400px;margin-inline:-4px}
- .bar{position:fixed;z-index:var(--gc-z-lens);inset:auto 12px max(12px,env(safe-area-inset-bottom));max-width:440px;margin-inline:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:6px;border:1px solid var(--gc-outline-soft);border-radius:var(--gc-radius-lg);background:var(--gc-lens-solid);box-shadow:var(--gc-shadow-2)}
+ /* Held by the page, which is as tall as what is visible. Fixed to the window, Firefox on Android puts its address bar over it. */
+ .bar{position:absolute;z-index:var(--gc-z-lens);inset:auto 12px 12px;max-width:440px;margin-inline:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:6px;border:1px solid var(--gc-outline-soft);border-radius:var(--gc-radius-lg);background:var(--gc-lens-solid);box-shadow:var(--gc-shadow-2)}
  .bar button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:56px;padding:4px;border-color:transparent;border-radius:20px;background:transparent;font-size:.75rem;font-weight:600}
  .bar button[aria-current]{background:var(--gc-brand-container)}
 }

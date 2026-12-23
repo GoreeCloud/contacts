@@ -16,13 +16,14 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const xml=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const cards=new Map(), destinationCards=new Map();
 const book='/fixture/book/', destinationBook='/fixture/other/';
-let revision=0, reports=0, failUid=null, failReport=false, duplicateReport=false, destinationAvailable=true;
+let revision=0, reports=0, failUid=null, failReport=false, duplicateReport=false, destinationAvailable=true, namesServer=false;
 const response=(href,props)=>'<d:response><d:href>'+href+'</d:href><d:propstat><d:prop>'+props+'</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
 const multi=s=>'<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'+s+'</d:multistatus>';
 const server=http.createServer(async(req,res)=>{
  try{
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  if(req.url==='/server.json'){if(namesServer)res.writeHead(200,{'Content-Type':'application/json'}).end('{"server":"https://carddav.example"}');else res.writeHead(404).end();return;}
   if(!req.url.startsWith('/dav/')){
    const p=req.url==='/'?'index.html':req.url.slice(1);
    if(!/^[a-zA-Z0-9_.\/-]+$/.test(p)||p.split('/').includes('..')){res.writeHead(404).end();return;}
@@ -97,7 +98,12 @@ try{
  await input('Server','http://carddav.example');await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has('Enter the address of your CardDAV server'));
  assert.deepEqual(await js('["server","username","password"].map(n=>document.querySelector("[name="+n+"]").value)'),['http://carddav.example','fixture','fixture-only']);
  await input('Server','other.example');await click('Connect');await wait(has('check that the server address is the one this web app is set up for'));assert.equal(await js('document.querySelector("[name=password]").value'),'');
- await input('Server','carddav.example');await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has('No matching entries.'));
+ // When the gateway names its server, nobody types it. A lost connection is told in plain words.
+ namesServer=true;await cdp('Page.reload');await wait(has('passes it on to carddav.example'));assert.equal(await js('document.querySelectorAll(".login input").length'),2);
+ await cdp('Network.enable');await cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+ await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has("Can't reach Contacts. Check your connection and try again."));
+ await cdp('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+ await input('Password','fixture-only');await click('Connect');await wait(has('No matching entries.'));
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false});
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
@@ -333,6 +339,10 @@ try{
  await cdp('Emulation.setDeviceMetricsOverride',NARROW);await wait('document.querySelector(".person").checkVisibility()');await click('Edit');await wait('!!document.querySelector("form.editor")');
  await js('history.back()');await wait('!document.querySelector(".editor")&&document.querySelector(".person").checkVisibility()');await js('history.back()');await wait('!document.querySelector(".person")&&document.querySelector(".list-pane").checkVisibility()');
  await click('Settings');await wait(has('Appearance and directory'));await js('history.back()');await wait('document.querySelector(".list-pane")?.checkVisibility()');assert.ok(await js('!JSON.stringify(history.state).includes("bulk")&&!location.href.includes("bulk")&&!location.hash'));
+ // Firefox on Android puts its address bar over the bottom of the window. The bar stays inside the part of the page that is visible.
+ await js('document.querySelector("main").style.height="700px"');assert.deepEqual(await js('(()=>{const b=document.querySelector(".bar").getBoundingClientRect(),x=b.x+b.width/8,y=b.y+b.height/2;return [b.bottom<=700,b.top>600,document.elementFromPoint(x,y).closest("button").textContent]})()'),[true,true,'People']);await js('document.querySelector("main").style.height=""');
+ // Archived, Trash and a group are not in the bar, so they have a way back on the page and with the browser's Back.
+ for(const place of ['Archived','Trash']){for(const leave of [()=>click('Back to Everyone'),()=>js('history.back()')]){await click(place);await wait('document.querySelector(".list-head h2").textContent==='+JSON.stringify(place));await leave();await wait('document.querySelector(".list-head h2").textContent==="Everyone"');}}
  // Save stays in reach at the end of a long form, and every task screen fits every width.
  await view('New Batch');await click('Edit');await wait('!!document.querySelector("form.editor")');await js('document.querySelector(".pane").scrollTop=1e6');
  assert.ok(await js('(()=>{const b=[...document.querySelectorAll(".task-bar button")].find(b=>b.textContent==="Save").getBoundingClientRect();return b.top>=0&&b.bottom<=120&&document.elementFromPoint(b.x+b.width/2,b.y+b.height/2).textContent==="Save"})()'));

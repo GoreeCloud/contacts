@@ -4,7 +4,7 @@ import {groupPlan} from "./group-membership.js";
 import {initialRead,startRead,finishRead,failRead,readLabel,shortRead,autoDue} from "./read-status.js";
 import React,{useState as S,useEffect,useRef} from "react";
 import {createRoot} from "react-dom/client";
-import {Dav,RevisionConflict,typedOrigin} from "./dav.js";
+import {Dav,RevisionConflict,typedOrigin,knownServer} from "./dav.js";
 import {makeCard,values,primaryLine} from "./cards.js";
 import {exportBook,encryptedBook} from "./export.js";
 import {unlockBackup,MAX_FILE,withinRecoveryLimits} from "./backup-recovery.js";
@@ -23,6 +23,9 @@ function App(){
  const [client,C]=S(null),[books,B]=S([]),[book,K]=S(""),[cards,A]=S([]),[search,Q]=S(""),[filter,F]=S("all"),[edit,E]=S(null),[draft,D]=S(null),[msg,M]=S(""),[busy,U]=S(false),[newBook,N]=S("");
  const [read,SetRead]=S(initialRead),[autoRefresh,AutoRefresh]=S(false),[manage,Manage]=S(null);
  const inFlight=useRef(false);
+ // undefined while asking, null when the web app's server does not say: then the person types it.
+ const [server,Server]=S(undefined);
+ useEffect(()=>{knownServer().then(Server);},[]);
  const [conflict,Conflict]=S(null);
  const [person,Person]=S(null),heading=useRef(null),opened=useRef(null),baseline=useRef("");
  const [settings,SetSettings]=S(false),[theme,Theme]=S("auto"),[showPhotos,ShowPhotos]=S(true),[showDetails,ShowDetails]=S(true),[compact,Compact]=S(false);
@@ -39,7 +42,7 @@ function App(){
    const timer=setInterval(tick,5000);
    return()=>clearInterval(timer);
  },[autoRefresh,client,book,busy,settings,draft,incoming,batch,manage,search,read]);
- async function login(e){e.preventDefault();let form=e.currentTarget;let data=new FormData(form);await work(async()=>{const c=new Dav(typedOrigin(data.get("server")),data.get("username"),data.get("password"));form.elements.password.value="";let b=await c.books();B(b);C(c);await load(c,b[0]?.href||"")});}
+ async function login(e){e.preventDefault();let form=e.currentTarget;let data=new FormData(form);await work(async()=>{const c=new Dav(server||typedOrigin(data.get("server")),data.get("username"),data.get("password"));form.elements.password.value="";let b=await c.books();B(b);C(c);await load(c,b[0]?.href||"")});}
  async function downloadBook(){await work(async()=>{const fresh=await client.list(book);const payload=exportBook(fresh);if(!confirm("Export "+fresh.length+" vCards from this address book, including groups, Trash and private fields? The downloaded file is unencrypted. Your browser controls the destination."))return;const url=URL.createObjectURL(new Blob([payload],{type:"text/vcard;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="GoreeCloud-Contacts.vcf";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);M("Export prepared. Keep the downloaded file private.");});}
  async function downloadEncrypted(password){await work(async()=>{const fresh=await client.list(book);const payload=await encryptedBook(fresh,password);try{const url=URL.createObjectURL(new Blob([payload],{type:"application/octet-stream"}));const a=document.createElement("a");a.href=url;a.download="GoreeCloud-Contacts.gccbackup";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);M("Encrypted backup prepared. Keep your passphrase separately.");}finally{payload.fill(0);}});}
  async function previewRecovery(file,password,show){await work(async()=>{if(file.size<49||file.size>MAX_FILE)throw Error("Unsupported backup size.");const bytes=new Uint8Array(await file.arrayBuffer());let data;try{data=await unlockBackup(bytes,password);}finally{bytes.fill(0);}const fresh=await client.list(book);show({data,plan:planBatch(data.contacts,fresh),groupPlans:previewGroups(data.groupCards,fresh)});});}
@@ -55,6 +58,8 @@ function App(){
  const count={all:contacts.filter(c=>!c.archived&&!c.trashed).length,favorites:contacts.filter(c=>c.favorite&&!c.archived&&!c.trashed).length,archive:contacts.filter(c=>c.archived&&!c.trashed).length,trash:contacts.filter(c=>c.trashed).length,groups:groups.length};
  const places={all:"Everyone",favorites:"Favorites",archive:"Archived",trash:"Trash",groups:"Groups"};
  const title=places[filter]||groups.find(g=>"g:"+g.href===filter)?.name||"Everyone";
+ // Places that the bar on a phone does not list have their own way back.
+ const parent=filter==="archive"||filter==="trash"?"all":filter.startsWith("g:")?"groups":null;
  function go(id){SetSettings(false);F(id);Mode("any");Person(null);SetShare(null);}
  function open(card){if(card.trashed&&!card.group){Person(null);start(card);return;}SetShare(null);Person(card.href);}
  function back(){const row=visible.findIndex(c=>c===selected);Person(null);SetShare(null);opened.current=row;}
@@ -73,16 +78,18 @@ function App(){
  // Closing the page or going back must not lose an unsaved draft without asking.
  useEffect(()=>{if(!dirty)return;const ask=e=>e.preventDefault();window.addEventListener("beforeunload",ask);return()=>window.removeEventListener("beforeunload",ask);},[dirty]);
  // The browser's Back button closes what is open before it leaves the app. The history entry holds no contact data.
- const phone=()=>window.matchMedia("(max-width: 719px)").matches,layer=client&&(draft||incoming||batch||manage||settings||selected&&phone());
+ const phone=()=>window.matchMedia("(max-width: 719px)").matches,layers=client?[draft,incoming,batch,manage,settings,selected&&phone(),parent&&phone()].filter(Boolean).length:0,layer=layers>0;
  useEffect(()=>{if(layer&&!history.state?.contactsLayer)history.pushState({contactsLayer:true},"");},[!!layer]);
  useEffect(()=>{
   const close=()=>{
    if(!layer)return;
    const again=()=>history.pushState({contactsLayer:true},"");
    if(busy){again();return;}
-   if(draft){if(!leave()||settings||manage||selected&&phone())again();}
-   else if(incoming)I(null);else if(batch)SetBatch(null);else if(manage)Manage(null);else if(settings){SetSettings(false);if(selected&&phone())again();}
-   else back();
+   if(draft&&!leave()){again();return;}
+   if(layers>1)again();
+   if(draft)return;
+   if(incoming)I(null);else if(batch)SetBatch(null);else if(manage)Manage(null);else if(settings)SetSettings(false);
+   else if(selected)back();else go(parent);
   };
   window.addEventListener("popstate",close);return()=>window.removeEventListener("popstate",close);
  });
@@ -113,7 +120,7 @@ function App(){
   <button type="button" className="nav" title="Sign out" disabled={busy} onClick={signOut}><Icon name="log-out"/><span>Sign out</span></button></nav></div>
  <nav className="bar" aria-label="Main">{[["all","contacts","People"],["favorites","star","Favorites"],["groups","users","Groups"]].map(([id,icon,name])=><button type="button" key={id} aria-current={!settings&&filter===id?"page":undefined} disabled={locked||!!manage} onClick={()=>go(id)}><Icon name={icon}/>{name}</button>)}<button type="button" aria-current={settings?"page":undefined} disabled={locked||!!manage} onClick={()=>SetSettings(true)}><Icon name="settings"/>Settings</button></nav></>}
  {msg&&<p role="alert" className="notice">{msg}</p>}{busy&&<p role="status">Working…</p>}
- {!client?<form className="panel login" onSubmit={login}><div className="eyebrow">PRIVATE DIRECTORY</div><h2>Connect to your address books</h2><p>Your password stays in this browser tab. This web app only passes it on to the server you name here.</p><label>Server<input name="server" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} maxLength={300} placeholder="carddav.example" required/></label><label>Username<input name="username" autoComplete="username" required/></label><label>Password<input name="password" type="password" autoComplete="current-password" required/></label><button className="primary" disabled={busy}>Connect</button></form>:settings?<section className="panel settings-panel" aria-label="Settings"><div className="eyebrow">GOREECLOUD CONTACTS</div><h2>Settings</h2>
+ {!client?<form className="panel login" onSubmit={login}><div className="eyebrow">PRIVATE DIRECTORY</div><h2>Connect to your address books</h2><p>Your password stays in this browser tab. This web app only passes it on to {server?<strong>{server.slice(8)}</strong>:"the server you name here"}.</p>{server===null&&<label>Server<input name="server" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} maxLength={300} placeholder="carddav.example" required/></label>}<label>Username<input name="username" autoComplete="username" required/></label><label>Password<input name="password" type="password" autoComplete="current-password" required/></label><button className="primary" disabled={busy||server===undefined}>Connect</button></form>:settings?<section className="panel settings-panel" aria-label="Settings"><div className="eyebrow">GOREECLOUD CONTACTS</div><h2>Settings</h2>
  <fieldset><legend>Account and address books</legend><p>Server: {client.origin}</p><p>Selected book: {books.find(b=>b.href===book)?.name||"None selected"}</p><p>{readLabel(read)}</p><label className="check"><input type="checkbox" checked={autoRefresh} disabled={busy} onChange={e=>AutoRefresh(e.target.checked)}/>Automatic directory refresh</label><p>Every 60 seconds while viewing an idle, visible directory; pauses on errors. This session only.</p><button disabled={busy} onClick={()=>work(async()=>{const fresh=await client.books();B(fresh);F("all");Mode("any");Q("");await load(client,fresh.find(b=>b.href===book)?.href||fresh[0]?.href||"")})}>Refresh address books</button></fieldset>
  <fieldset><legend>Appearance and directory</legend><label>Theme<select value={theme} onChange={e=>Theme(e.target.value)}><option value="auto">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Directory sort<select value={sort} onChange={e=>Sort(e.target.value)}><option value="name">Name A–Z</option><option value="reverse">Name Z–A</option><option value="org">Organization</option></select></label>
  <label className="check"><input type="checkbox" checked={showPhotos} onChange={e=>ShowPhotos(e.target.checked)}/>Show contact photos in directory</label><label className="check"><input type="checkbox" checked={showDetails} onChange={e=>ShowDetails(e.target.checked)}/>Show secondary contact details</label><label className="check"><input type="checkbox" checked={compact} onChange={e=>Compact(e.target.checked)}/>Compact directory</label>
@@ -124,7 +131,7 @@ function App(){
    const result=await executeManage(plan,change=>client.save(book,makeCard(change.next,change.old),change.old));
    const summary=manageSummary(result);try{await load(client,book);M(summary);}catch{M(summary+" Directory refresh failed; refresh manually.")}
  })}/>:<div className="workspace"><section className={"list-pane directory-panel"+(compact?" compact-directory":"")+(editing?" locked":"")} aria-label={title}>
-  <header className="list-head"><div><h2>{title}</h2><div className="book-line"><label><span className="sr-only">Address book</span><select value={book} disabled={locked} onChange={e=>work(async()=>{go("all");await load(client,e.target.value)})}>{!book&&<option value="">No address book</option>}{books.map(b=><option key={b.href} value={b.href}>{b.name}</option>)}</select></label><span aria-hidden="true" className={"read-"+read.phase}>{shortRead(read)}</span><span aria-live="polite" className="sr-only">{readLabel(read)}</span></div></div>
+  <header className="list-head">{parent&&<IconButton icon="arrow-left" label={"Back to "+places[parent]} className="narrow-only" disabled={locked} onClick={()=>go(parent)}/>}<div className="list-title"><h2>{title}</h2><div className="book-line"><label><span className="sr-only">Address book</span><select value={book} disabled={locked} onChange={e=>work(async()=>{go("all");await load(client,e.target.value)})}>{!book&&<option value="">No address book</option>}{books.map(b=><option key={b.href} value={b.href}>{b.name}</option>)}</select></label><span aria-hidden="true" className={"read-"+read.phase}>{shortRead(read)}</span><span aria-live="polite" className="sr-only">{readLabel(read)}</span></div></div>
    <Menu icon="more" label="More" disabled={locked}>
     <button type="button" disabled={!book} onClick={()=>work(()=>load(client,book,true))}><Icon name="refresh-cw"/>Refresh</button>
     <button type="button" className="narrow-only" onClick={()=>go("archive")}><Icon name="archive"/>Archived</button><button type="button" className="narrow-only" onClick={()=>go("trash")}><Icon name="trash"/>Trash</button>

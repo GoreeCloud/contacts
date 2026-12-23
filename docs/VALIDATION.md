@@ -219,3 +219,13 @@ Local regression: 58 Android unit tests, 48 web unit tests, six gateway tests, f
 - **First fix, not enough (pull request 36):** `COPY --chmod=0644` for the gateway. Docker 29.1.3 on the home server gave the new folder `/app/server` that mode too, so the gateway's user could not enter it. GitHub's machines did not do that, and the check in the build ran as root and looked at read permission only. A fresh start on the home server showed it.
 - **Fix:** the build makes everything in `/app` readable with a separate step, and then checks it as the user that runs the gateway: every folder can be entered and every file read. If not, the build stops and names them. The CI check now takes away all shared permissions from the source before it builds, and loads every file that the page names.
 - The home server has no desktop, so nobody can open a browser on it. `start` and `status` now show the SSH command that opens the same address on another device.
+
+## First use on a real phone (2026-12-23)
+
+The founder opened the practice copy in Firefox on Android, through SSH. Lists, a contact, the editor, Archived, Trash and managing worked. Found and fixed:
+
+- **The bar with People, Favorites, Groups and Settings was missing.** It was `position: fixed` at the bottom of the window, where Firefox puts its address bar. The page itself is `100dvh` high and measured the visible part correctly, as the centered sign-in screen shows. The bar is now held by the page. The Chromium run checks that it stays inside a page that is shorter than the window. Firefox itself is not available there, so the phone is the final check.
+- **Archived, Trash and a group had no way back** without that bar. They now have a back arrow on a phone, and the browser's Back returns to the list first.
+- **The sign-in asked for a server name that can only have one value.** The gateway now names its server at `/server.json`, and the app shows it. The app still sends it with every request and the gateway still compares it. If the gateway does not name one, the app asks as before. Anyone who can open the page can read this server name.
+- **A lost connection showed the browser's own technical words.** It now says what happened and what to do, and does not call a change failed when that is unknown.
+- `practice.py update` builds a newer version and keeps the contacts and the password.

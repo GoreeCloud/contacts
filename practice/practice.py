@@ -3,6 +3,7 @@
 
     python3 practice/practice.py start     sets it up, or starts it again after a restart of the computer
     python3 practice/practice.py status    shows whether it runs and how to sign in
+    python3 practice/practice.py update    builds the version in this folder and keeps what you changed
     python3 practice/practice.py stop      stops it and keeps what you changed
     python3 practice/practice.py remove    removes it with everything in it
 
@@ -147,7 +148,6 @@ def add_people(info):
 def how(info):
     print(f"""
   Open       http://localhost:{info['port']}
-  Server     practice
   User       practice
   Password   {info['password']}
 
@@ -176,6 +176,21 @@ def start(args):
             raise Stop(f"{e}\n{logs.strip()}\nEverything set up so far was removed again.") from None
         raise
     print("The practice copy runs.")
+    how(info)
+
+def update(args):
+    info = saved()
+    if not info:
+        return print("There is no practice copy on this computer.")
+    print("Building the version in this folder. Your changes and the password stay.")
+    image = lambda: run("docker", "ps", "-aq", "--no-trunc", "--filter", f"label=com.docker.compose.project={PROJECT}", "--filter", "label=com.docker.compose.service=contacts").stdout.split()
+    built = lambda: run("docker", "inspect", "--format", "{{.Image}}", *image()).stdout.strip()
+    old = built() if image() else ""
+    compose("build", "--quiet", port=info["port"])
+    compose("up", "-d", "--wait", "--wait-timeout", "120", port=info["port"])
+    if old and old != built():
+        run("docker", "image", "rm", old, check=False)
+    print("The practice copy runs the version in this folder.")
     how(info)
 
 def status(args):
@@ -220,13 +235,13 @@ def remove(args):
 
 def main():
     p = argparse.ArgumentParser(description="A practice copy of Contacts on this computer, with invented people.")
-    p.add_argument("action", choices=("start", "status", "stop", "remove"))
+    p.add_argument("action", choices=("start", "status", "update", "stop", "remove"))
     p.add_argument("--port", type=int, default=8787, help="port on this computer for a new copy (8787)")
     p.add_argument("--yes", action="store_true", help="remove without asking")
     args = p.parse_args()
     if not 1024 <= args.port <= 65535:
         raise Stop("Choose a port from 1024 to 65535.")
-    {"start": start, "status": status, "stop": stop, "remove": remove}[args.action](args)
+    {"start": start, "status": status, "update": update, "stop": stop, "remove": remove}[args.action](args)
 
 if __name__ == "__main__":
     try:
