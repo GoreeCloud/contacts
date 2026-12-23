@@ -48,7 +48,7 @@ export function parse(raw) {
 export function nameParts(card){return card.nameEdit??parseName(card.raw,unfold,key,unesc);}
 export function labeledRows(card,k){return card[k==="TEL"?"phoneEdits":"emailEdits"]??parseLabeled(card.raw,k,values(card.raw||"","VERSION")[0]||"3.0",unfold,key,unesc);}
 export function primaryLine(card){
- return card.group?card.members.length+" members":labeledRows(card,"TEL").find(r=>r.preferred&&r.value.trim())?.value||card.phone.find(v=>v.trim())||labeledRows(card,"EMAIL").find(r=>r.preferred&&r.value.trim())?.value||card.email.find(v=>v.trim())||card.org||"Contact";
+ return card.group?card.members.length+" members":labeledRows(card,"TEL").find(r=>r.preferred&&r.value.trim())?.value||card.phone.find(v=>v.trim())||labeledRows(card,"EMAIL").find(r=>r.preferred&&r.value.trim())?.value||card.email.find(v=>v.trim())||card.org||"No details yet";
 }
 function fold(line) {let result="",n=0;for(const ch of line){const b=new TextEncoder().encode(ch).length;if(n+b>75){result+="\r\n ";n=1;}result+=ch;n+=b;}return result;}
 export function makeCard(data, old) {
