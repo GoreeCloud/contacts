@@ -183,7 +183,7 @@ def update(args):
     if not info:
         return print("There is no practice copy on this computer.")
     print("Building the version in this folder. Your changes and the password stay.")
-    image = lambda: run("docker", "ps", "-aq", "--no-trunc", "--filter", f"label=com.docker.compose.project={PROJECT}", "--filter", "label=com.docker.compose.service=contacts", "--format", "{{.ID}}").stdout.split()
+    image = lambda: run("docker", "ps", "-aq", "--no-trunc", "--filter", f"label=com.docker.compose.project={PROJECT}", "--filter", "label=com.docker.compose.service=contacts").stdout.split()
     built = lambda: run("docker", "inspect", "--format", "{{.Image}}", *image()).stdout.strip()
     old = built() if image() else ""
     compose("build", "--quiet", port=info["port"])
