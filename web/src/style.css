@@ -246,6 +246,7 @@ legend+*{clear:both}
 .settings-panel>fieldset>.check+p{margin-top:var(--gc-space-2)}
 .settings-panel>fieldset>label:not(.check){margin-bottom:var(--gc-space-4)}
 .settings-panel>fieldset>p+button{margin-top:var(--gc-space-2)}
+.settings-panel>fieldset>.switch+button{margin-top:var(--gc-space-4)}
 .setting{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--gc-space-2) var(--gc-space-4);padding:14px 0;border-bottom:1px solid var(--gc-outline-soft)}
 .setting>div{flex:1 1 200px;min-width:0}
 .setting strong,.about strong{font-weight:600}
