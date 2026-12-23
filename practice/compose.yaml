@@ -1,0 +1,65 @@
+# The practice copy. Started and removed by practice.py, which fills in the settings and gives it its own project name.
+# Contacts can be opened from this computer only. Radicale can't be reached from outside its own network, and can't reach out.
+services:
+  contacts:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      GC_CONTACTS_CONTAINER: "1"
+      GC_CONTACTS_LOCAL_ONLY: "1"
+      GC_CONTACTS_UPSTREAM: https://practice
+      GC_CONTACTS_PUBLIC_ORIGIN: http://localhost:${PRACTICE_PORT:?Use practice.py}
+      SSL_CERT_FILE: /run/practice/cert.pem
+      PORT: "8787"
+    ports: ["127.0.0.1:${PRACTICE_PORT:?Use practice.py}:8787"]
+    volumes: ["${PRACTICE_DIR:?Use practice.py}/cert.pem:/run/practice/cert.pem:ro"]
+    networks: [door, inside]
+    depends_on:
+      radicale: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; r=u.urlopen(u.Request('http://127.0.0.1:8787/', headers={'Host': 'localhost:${PRACTICE_PORT}'}), timeout=3); assert r.status == 200"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1.0
+    init: true
+    restart: "no"
+  radicale:
+    # ghcr.io/kozea/radicale:stable on December 22, 2026. Radicale is GPL-3.0 and runs here unchanged, as a separate service.
+    image: ghcr.io/kozea/radicale@sha256:4a257f79ff001850d3b1e94943fc303ef22f24807e2f583289c803ca24c29cff
+    command: ["--config", "/etc/radicale/config"]
+    volumes:
+      - contacts:/var/lib/radicale
+      - ${PRACTICE_DIR}/config:/etc/radicale/config:ro
+      - ${PRACTICE_DIR}/users:/etc/radicale/users:ro
+      - ${PRACTICE_DIR}/cert.pem:/etc/radicale/cert.pem:ro
+      - ${PRACTICE_DIR}/key.pem:/etc/radicale/key.pem:ro
+    networks:
+      inside: {aliases: [practice]}
+    healthcheck:
+      test: ["CMD", "curl", "--silent", "--fail", "--output", "/dev/null", "--cacert", "/etc/radicale/cert.pem", "--resolve", "practice:443:127.0.0.1", "https://practice/.well-known/carddav"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1.0
+    init: true
+    restart: "no"
+networks:
+  door: {}
+  inside: {internal: true}
+volumes:
+  contacts: {}

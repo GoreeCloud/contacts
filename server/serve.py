@@ -23,6 +23,14 @@ def configured_origin(value):
     if not re.search(r"[a-z]", host.split(".")[-1]):
         raise ValueError("DNS hostname required")
     return "https://" + host + (":" + str(port) if port != 443 else ""), host, port
+def web_origin(value, local):
+    """(origin, only allowed Host header or None). Plain http is only for a copy on this computer, and must be asked for."""
+    if not local:
+        return configured_origin(value)[0], None
+    match = re.fullmatch(r"http://(localhost:([0-9]{1,5}))", value)
+    if not match or not 1 <= int(match[2]) <= 65535:
+        raise ValueError("A local copy needs http://localhost and a port")
+    return value, match[1]
 ROOT = Path(__file__).resolve().parents[1] / "web" / "dist"
 LIMIT = 16 * 1024 * 1024
 REQUEST_LIMIT = 1024 * 1024
@@ -83,7 +91,8 @@ class BoundedServer(ThreadingHTTPServer):
 
     def __init__(self, address, handler, workers=16):
         self.upstream_origin, self.upstream_host, self.upstream_port = configured_origin(os.environ.get("GC_CONTACTS_UPSTREAM", ""))
-        self.public_origin, _, _ = configured_origin(os.environ.get("GC_CONTACTS_PUBLIC_ORIGIN", ""))
+        self.public_origin, self.only_host = web_origin(os.environ.get("GC_CONTACTS_PUBLIC_ORIGIN", ""),
+                                                        os.environ.get("GC_CONTACTS_LOCAL_ONLY") == "1")
         self.slots = threading.BoundedSemaphore(workers)
         super().__init__(address, handler)
 
@@ -138,6 +147,14 @@ class Handler(SimpleHTTPRequestHandler):
         self.close_connection = True
         super().end_headers()
 
+    def misdirected(self):
+        """A local copy answers to its own name only, so no other website can point its address here."""
+        name = self.server.only_host
+        if name is None or self.headers.get_all("Host", []) == [name]:
+            return False
+        self.send_error(421, "Open http://" + name)
+        return True
+
     def static_allowed(self):
         if self.path in ("/", "/index.html"):
             return (ROOT / "index.html").is_file() and not (ROOT / "index.html").is_symlink()
@@ -147,12 +164,16 @@ class Handler(SimpleHTTPRequestHandler):
         return p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(ROOT.resolve())
 
     def do_GET(self):
+        if self.misdirected():
+            return
         if not self.static_allowed():
             self.send_error(404)
             return
         super().do_GET()
 
     def do_HEAD(self):
+        if self.misdirected():
+            return
         if not self.static_allowed():
             self.send_error(404)
             return
@@ -163,6 +184,8 @@ class Handler(SimpleHTTPRequestHandler):
         return None
 
     def proxy(self):
+        if self.misdirected():
+            return
         if any(len(self.headers.get_all(k, [])) > 1 for k in SENSITIVE_HEADERS):
             self.send_error(400)
             return

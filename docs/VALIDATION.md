@@ -202,3 +202,12 @@ Local regression: 58 Android unit tests, 48 web unit tests, six gateway tests, f
 - User names keep their strict rule. A user name with `@` is still not supported.
 - Radicale 3.9.5 (development source) over TLS with invented contacts: a book named "My friends" with seven contacts under unusual names. All seven were shown, marked as favorite and edited in place, and one was deleted without touching the others. The same setup could not open that book before.
 - Checks: 79 web unit tests, 10 gateway and brand tests, the full Chromium run with an odd name, and the Android tests in hosted CI, which also check that the network library sends exactly the checked address.
+
+## Practice copy (2026-12-22)
+
+- `practice/practice.py` starts, stops and removes a copy of Contacts with its own Radicale and invented people. This is stage 1 of the deployment plan. It has not been started on any of the owner's computers.
+- The gateway has a local mode for it, `GC_CONTACTS_LOCAL_ONLY=1`. Only then does it accept a plain `http` address, only `http://localhost` with a port, and it answers to no other name, so another website can't point its own address at it. Without that setting nothing changes: a secure address is still required.
+- The gateway can't see from inside a container who can reach its port. That part is Compose's: the port is bound to `127.0.0.1`, and a test keeps it that way. Radicale sits on a network without a way in or out.
+- Address books are now sorted by name. Radicale lists them in no fixed order, so a different book could open first each time.
+- Checks here: 80 web unit tests, 19 gateway, brand and practice tests, the full Chromium run, and the local mode in Chromium at two sizes with Radicale 3.9.5 (development source) as a plain program.
+- Hosted CI runs `tests/practice_check.py` with the real containers: 18 invented entries present, wrong password and wrong name refused, memory limits, read-only file systems, no root user, not reachable at the machine's network address, no way out for Radicale, changes kept over stop and start, and no container, volume, network, image or file left after remove.

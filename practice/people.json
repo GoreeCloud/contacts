@@ -1,0 +1,22 @@
+{"about": "Invented people for the practice copy. Phone numbers and addresses are reserved examples.",
+ "books": [
+  {"address": "family", "name": "Family book", "people": [
+   {"id": "amara", "name": "Amara Bellweather", "work": "Bellweather Bakery", "title": "Baker", "phone": [["CELL,PREF", "+1 555 0100"], ["WORK", "+1 555 0111"]], "email": [["HOME", "amara@example.com"]], "address": [["HOME", "12 Sample Street", "Springfield"]], "birthday": "1988-04-17", "web": "https://example.com/bakery", "note": "Allergic to walnuts. Call before eight, the ovens are on by then.", "favorite": true},
+   {"id": "theo", "name": "Theo Bellweather", "nickname": "Teddy", "phone": [["CELL", "+1 555 0101"]], "birthday": "1991-11-02", "favorite": true},
+   {"id": "ines", "name": "Inés Calloway", "file": "In%C3%A9s%20Calloway.vcf", "work": "Harbor Library", "title": "Librarian", "phone": [["CELL", "+1 555 0102"]], "email": [["WORK", "ines@example.com"]], "note": "Runs the reading group on Tuesdays."},
+   {"id": "dov", "name": "Dov Marchetti", "work": "Marchetti Plumbing", "phone": [["WORK", "+1 555 0103"]]},
+   {"id": "noor", "name": "Noor Fairweather", "work": "Fairweather Dental", "title": "Dentist", "phone": [["WORK", "+1 555 0104"]], "email": [["WORK", "front.desk@example.com"]], "address": [["WORK", "40 Example Avenue", "Springfield"]]},
+   {"id": "kaito", "name": "Kaito Lindqvist", "phone": [["CELL", "+1 555 0105"]], "email": [["HOME", "kaito@example.com"]], "birthday": "1979-12-30"},
+   {"id": "luz", "name": "Luz Okonedo", "work": "Greenfield School", "title": "Teacher", "email": [["WORK", "luz@example.com"]]},
+   {"id": "piet", "name": "Piet Vandermolen", "phone": [["HOME", "+1 555 0106"]], "note": "Has our spare key."},
+   {"id": "salma", "name": "Salma Winterbourne", "work": "Example Architects", "phone": [["CELL", "+1 555 0107"]], "email": [["WORK", "salma@example.com"]]},
+   {"id": "greta", "name": "Greta Hollis", "phone": [["CELL", "+1 555 0108"]]},
+   {"id": "hugo", "name": "Hugo Ashgrove", "work": "Ashgrove Garage", "phone": [["WORK", "+1 555 0109"]]},
+   {"id": "mina", "name": "Mina Tolliver"},
+   {"id": "rafe", "name": "Rafe Underhill", "phone": [["CELL", "+1 555 0110"]], "archived": true},
+   {"id": "oldnet", "name": "Old Internet Company", "phone": [["WORK", "+1 555 0112"]], "trashed": true},
+   {"id": "g-family", "name": "Family", "members": ["amara", "theo", "kaito"]},
+   {"id": "g-near", "name": "Neighbors", "members": ["piet", "greta", "dov"]}]},
+  {"address": "work", "name": "Work book", "people": [
+   {"id": "beatriz", "name": "Beatriz Sample", "work": "Example Architects", "email": [["WORK", "beatriz@example.com"]]},
+   {"id": "olu", "name": "Olu Example", "work": "Example Architects", "phone": [["WORK", "+1 555 0120"]]}]}]}
