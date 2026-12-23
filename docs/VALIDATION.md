@@ -251,7 +251,7 @@ On the phone, a contact was edited, six people joined a group, and an encrypted 
 
 ## Recovery and Trash in plain words (2026-12-23)
 
-On the phone, a backup was opened again with everyone recognized, and a contact went to Trash and came back with its groups. The browser did not offer to save the recovery passphrase. Changed after that:
+On the phone, a backup was opened again with everyone recognized, and a contact went to Trash and came back. The pictures show no offer to save the recovery passphrase. Changed after that:
 
 - The recovery screen lists people by name, says "Nobody is missing" when that is so, and shows the restore button and its limits only when they matter.
 - Results, questions and the most likely import errors no longer use words such as vCard, UID, CardDAV or Radicale. A change that was interrupted is still never called failed. What the app does did not change.
