@@ -38,7 +38,7 @@ const server=http.createServer(async(req,res)=>{
    let raw='';for await(const chunk of req)raw+=chunk;
    destinationCards.set(href,raw);res.writeHead(201).end();return;
   }
-  if(!href.startsWith(book)||!href.endsWith('.vcf')){res.writeHead(403).end();return;}
+  if(!href.startsWith(book)||!href.endsWith('.vcf')&&!cards.has(href)){res.writeHead(403).end();return;}
   if(req.method==='PUT'){
    const old=cards.get(href);if(old?req.headers['if-match']!==old.tag:req.headers['if-none-match']!=='*'){res.writeHead(412).end();return;}
    let raw='';for await(const chunk of req)raw+=chunk;
@@ -344,6 +344,10 @@ try{
  assert.equal(await js('document.querySelectorAll(".editor a").length'),0);assert.ok(await js(has('+1 (205) 555-0142')));await fits('Trash');await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
  await click('Settings');await fits('settings');assert.deepEqual(await js('[...document.querySelectorAll(".links a")].map(a=>[a.target,a.rel]).filter(([t,r])=>t!=="_blank"||r!=="noopener noreferrer")'),[]);await click('Done');
  await click('Manage contacts');await fits('managing');await click('Cancel management');
+ // Another app's file name, with a space, "@" and an accent and no ending, opens, saves and deletes like any other.
+ const odd='/fixture/book/Zo%C3%AB%20Odd%40home';cards.set(odd,{raw:'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:odd-name\r\nFN:Zoë Odd\r\nEND:VCARD\r\n',tag:'"odd"'});
+ await click('Everyone');await click('Refresh');await view('Zoë Odd');await click('Add to favorites');await wait('!!document.querySelector("[aria-label=\'Remove from favorites\']")&&!document.querySelector("[role=status]")');assert.match(cards.get(odd).raw,/X-GOREECLOUD-FAVORITE:TRUE/);
+ await click('Move to Trash');await wait('!document.querySelector(".person")&&!document.querySelector("[role=status]")');await click('Trash');await view('Zoë Odd');autoConfirm=true;await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.ok(!cards.has(odd));await click('Everyone');
  // Control the clock and scheduled tick only in the synthetic test document.
  await cdp('Page.bringToFront');
  await js('(()=>{window.fixtureTimers=new Map();window.fixtureNow=Date.now;window.fixtureSetInterval=window.setInterval;window.fixtureClearInterval=window.clearInterval;window.setInterval=(fn,ms,...args)=>{if(ms!==5000)return window.fixtureSetInterval(fn,ms,...args);const id=window.fixtureSetInterval(()=>{},2147483647);window.fixtureTimers.set(id,fn);return id};window.clearInterval=id=>{window.fixtureTimers.delete(id);return window.fixtureClearInterval(id)};return true})()');

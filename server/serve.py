@@ -8,6 +8,7 @@ import socket
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote, unquote_to_bytes
 
 def configured_origin(value):
     """Canonical HTTPS DNS origin, with optional non-default TCP port."""
@@ -26,27 +27,52 @@ ROOT = Path(__file__).resolve().parents[1] / "web" / "dist"
 LIMIT = 16 * 1024 * 1024
 REQUEST_LIMIT = 1024 * 1024
 XML_LIMIT = 64 * 1024
-PATH = re.compile(r"/dav/([A-Za-z0-9_.-]{1,80})/(?:[A-Za-z0-9_.-]{1,200}/(?:[A-Za-z0-9_.-]{1,200})?)?\Z")
+USER = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 METHODS = {"PROPFIND", "REPORT", "MKCOL", "PUT", "DELETE"}
 SENSITIVE_HEADERS = ("Authorization", "X-GC-Contacts", "X-GC-DAV-Origin", "Sec-Fetch-Site", "Origin",
                      "Content-Length", "Content-Type", "Transfer-Encoding",
                      "If-Match", "If-None-Match", "Depth")
 
+def safe_name(raw):
+    """One address book or contact name, only in the single form the web app writes. See web/src/address.js."""
+    if len(raw) > 765:
+        return False
+    try:
+        name = unquote_to_bytes(raw).decode("utf-8")
+    except UnicodeError:
+        return False
+    return (name not in ("", ".", "..") and len(name.encode()) <= 255 and
+            not re.search(r"[/\\\x00-\x1f\x7f-\x9f]|%[0-9A-Fa-f]{2}", name) and quote(name, safe="") == raw)
+
+def dav_path(path):
+    """(user, book or None, contact or None) for /dav/user/[book/[contact]], or None."""
+    parts = path.split("/")
+    if len(parts) not in (4, 5) or parts[:2] != ["", "dav"] or not USER.fullmatch(parts[2]) or parts[2] in (".", ".."):
+        return None
+    if len(parts) == 4:
+        return (parts[2], None, None) if parts[3] == "" else None
+    if not safe_name(parts[3]) or parts[4] and not safe_name(parts[4]):
+        return None
+    return parts[2], parts[3], parts[4] or None
+
 def authorized_path(path, auth):
-    match = PATH.fullmatch(path)
-    if not match or any(p in (".", "..") for p in path.split("/")) or len(auth) > 1024:
+    where = dav_path(path)
+    if not where or len(auth) > 1024:
         return False
     try:
         scheme, value = auth.split(" ", 1)
         username, password = base64.b64decode(value, validate=True).decode("utf-8").split(":", 1)
-        return scheme == "Basic" and username == match[1] and bool(password)
+        return scheme == "Basic" and username == where[0] and bool(password)
     except (ValueError, UnicodeError, binascii.Error):
         return False
 
 def method_path(method, path):
-    principal = bool(re.fullmatch(r"/dav/[^/]+/", path))
-    collection = bool(re.fullmatch(r"/dav/[^/]+/[^/]+/", path))
-    card = bool(re.fullmatch(r"/dav/[^/]+/[^/]+/[^/]+\.vcf", path))
+    where = dav_path(path)
+    if not where:
+        return False
+    card = where[2] is not None
+    collection = where[1] is not None and not card
+    principal = where[1] is None
     return ((method == "PROPFIND" and (principal or collection)) or
             (method in ("REPORT", "MKCOL") and collection) or
             (method in ("PUT", "DELETE") and card))

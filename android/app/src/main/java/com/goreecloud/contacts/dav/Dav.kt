@@ -23,12 +23,7 @@ internal object CardDavOrigin {
         }
         return URI("https",null,u.host,u.port,null,null,null)
     }
-    fun path(origin:URI,root:String,href:String):String {
-        val u=origin.resolve(href)
-        val p=u.rawPath ?: error("Unsafe CardDAV path.")
-        require(u.scheme=="https"&&u.rawAuthority==origin.rawAuthority&&u.rawUserInfo==null&&u.rawQuery==null&&u.rawFragment==null&&p.startsWith(root)&&p.matches(Regex("/[A-Za-z0-9_.-]+/(?:[A-Za-z0-9_.-]+/(?:[A-Za-z0-9_.-]+)?)?"))&&p.split('/').none{it=="."||it==".."}){"Unsafe CardDAV path."}
-        return p
-    }
+    fun path(origin:URI,root:String,href:String):String = DavAddress.path(origin,root,href)
 }
 class Dav(server:String,user:String,password:String) {
     private val origin=CardDavOrigin.parse(server)
@@ -67,7 +62,7 @@ class Dav(server:String,user:String,password:String) {
         require(doc.documentElement.namespaceURI==dav&&doc.documentElement.localName=="multistatus"){"Invalid CardDAV multistatus."}
         return DavSnapshot.rows(doc.documentElement,::path)
     }
-    fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>""").filter{prop(it.second,dav,"resourcetype")?.let{t->prop(t,carddav,"addressbook")}!=null}.map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?:it.first)}
+    fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>""").filter{prop(it.second,dav,"resourcetype")?.let{t->prop(t,carddav,"addressbook")}!=null}.map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?:DavAddress.readableName(it.first))}
     fun createBook(name:String):String {
         require(name.isNotBlank()&&name.length<=120){"Enter an address book name."}
         val p=root+UUID.randomUUID()+"/"
@@ -76,7 +71,7 @@ class Dav(server:String,user:String,password:String) {
         return p
     }
     fun list(book:String)=xml("REPORT",book,"""<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><c:address-data/></d:prop><c:filter/></c:addressbook-query>""").map{(h,p)->
-        require(h.startsWith(book)&&h.endsWith(".vcf")){"Out-of-book response."}
+        require(h.startsWith(book)&&h!=book){"Out-of-book response."}
         val raw=prop(p,carddav,"address-data")?.textContent?:error("Incomplete contact response.")
         val etag=prop(p,dav,"getetag")?.textContent?:error("Missing revision.")
         Cards.parse(raw,h,etag)
@@ -101,5 +96,5 @@ class Dav(server:String,user:String,password:String) {
         req("PUT",CardImport.path(book,group.uid),group.raw,mapOf("If-None-Match" to "*"),"text/vcard; charset=utf-8")
         require(GroupRecovery.confirmed(group,list(book))){"CardDAV group creation unconfirmed. Refresh before retrying."}
     }
-    fun remove(book:String,old:Card){revision(old,book);require(old.href.endsWith(".vcf"));req("DELETE",old.href,null,mapOf("If-Match" to old.etag))}
+    fun remove(book:String,old:Card){revision(old,book);require(!old.href.endsWith("/"));req("DELETE",old.href,null,mapOf("If-Match" to old.etag))}
 }
