@@ -264,3 +264,12 @@ The browser's own question boxes are replaced by the dialog of GoreeCloud UI: mo
 - Export asks before it reads the address book. It used to read it first.
 - Automatic updates of the list wait while a question is open.
 - One box stays the browser's: when the page itself is closed with unsaved changes, browsers allow only their own.
+
+## The shared GoreeCloud UI library on Android (2026-12-24)
+
+The Android app uses the released GoreeCloud UI 1.3.0 library instead of a copy of older source. The app's own code did not change.
+
+- All 72 Android unit tests pass, and a build with a wrong library checksum is refused.
+- Tested on a OnePlus Nord N200 (DE2117) with Android 17, using two test copies of the app, invented people and a temporary server. The old and new versions were compared on Contacts, Favorites, Groups, Archive, a contact, its editor and Settings. Contacts, a contact and Settings were also compared in dark mode.
+- Texts and controls are the same. The slimmer bottom bar shows a little more of the list. Headings are bolder, and the background is neutral instead of bluish. No crash was recorded.
+- Not tested: saving changes, tablets, larger text, TalkBack, and an update over the installed app.

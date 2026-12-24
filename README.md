@@ -1,7 +1,7 @@
 # GoreeCloud Contacts
 
-**Internal document revision:** rev.2  
-**Last edited:** 2026-12-09T09:02:37-06:00
+**Internal document revision:** rev.3  
+**Last edited:** 2026-12-24T06:47:23-06:00
 
 Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.27 development preview — not a production release.**
 
@@ -36,7 +36,7 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 - Labeled phone and email fields on both clients: Mobile, Home, Work, Fax, Pager and Other for phone; Home, Work and Other for email. Individual edits retain unchanged source properties, and grouped, multi-type or otherwise unsupported fields are read-only and preserved. vCard 4 TEL URI values remain read-only; simple text-valued TEL and EMAIL are editable.
 - Multiple phone/email fields, organization, notes, search and group filtering; refresh explicitly reads the server. ETag conditional changes reject stale writes/deletes.
 - No external cloud, analytics, credentials in source, third-party API calls, device contacts access or automatic device contact uploads.
-- GC UI source adoption: web tokens/components pinned to v1.1.0 (62ba36999a7adde2636e69a6492d129012029a38), native Material 3 Expressive adapter to cc3e1042dcb13a1c821661ba232c734f230237b6; web icons from GC UI and the Keyline set it ships (`web/public/assets/keyline-LICENSE.txt`); MIT licenses retained. Existing Lagoon palette selected on both clients; visual/device acceptance pending.
+- GC UI source adoption: web tokens/components pinned to v1.1.0 (62ba36999a7adde2636e69a6492d129012029a38), Android uses the shared [GoreeCloud UI 1.3.0](https://github.com/GoreeCloud/gc-ui/releases/tag/v1.3.0) library, pinned by checksum; web icons from GC UI and the Keyline set it ships (`web/public/assets/keyline-LICENSE.txt`); MIT licenses retained. Existing Lagoon palette selected on both clients; visual/device acceptance pending.
 - First-party Contacts identity: pinned central Brand Assets commit 76ad94bd496440f67bfee89282d04e64db8821da; exact SVG for header and favicon and source-derived Android vector/adaptive launcher icon. Refreshed responsive directory and editor, native action menu and avatar list, persistent editor action row. Founder visual approval and physical launcher acceptance pending.
 
 - Address books and contacts that other apps saved under names with spaces, `@`, accents or without `.vcf` open and save on both clients. Every address is rewritten to one form and checked by the same rule in the web app, the gateway and Android; names that could point somewhere else are refused.
