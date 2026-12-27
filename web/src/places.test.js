@@ -82,3 +82,12 @@ test("a copy is complete, and counts only when it arrived unchanged",()=>{
  assert.equal(arrived(raw,[there]),there);assert.equal(arrived(raw,[]),null);assert.equal(arrived(raw,[there,there]),null);
  assert.equal(arrived(raw,[{...there,phone:[],raw:there.raw.replace(/TEL.*\r\n/,"")}]),null);assert.equal(arrived(raw,[{...there,favorite:false}]),null);
 });
+test("a number that another app saved in its own form is never changed or lost, and the difference stays visible",()=>{
+ const link="X-GOREECLOUD-LINK:"+ID,mine=card("radicale","i",["FN:Iris Vance","TEL;TYPE=CELL:3125550101",link]),phone=card("dav","j",["FN:Iris Vance","TEL;type=CELL;type=VOICE;type=pref:3125550101",link]);
+ assert.deepEqual(differences(people([mine,phone])[0]),[]);
+ const row=labeledRows(mine,"TEL")[0];
+ const changed=again(phone,makeCard(carryOver(mine,{...mine,phoneEdits:[{...row,value:"3125550199"}]},phone),phone));
+ assert.deepEqual(changed.phone,["3125550101","3125550199"]);assert.match(changed.raw,/type=CELL;type=VOICE;type=pref:3125550101/);
+ const now=again(mine,makeCard({...mine,phoneEdits:[{...row,value:"3125550199"}]},mine));
+ assert.deepEqual(differences(people([now,changed])[0]).map(d=>[d.dav,d.from]),[["3125550101","dav"]]);
+});
