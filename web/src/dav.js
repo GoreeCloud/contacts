@@ -43,7 +43,17 @@ export function configuredOrigin(value) {
 // People type "contacts.example" more often than the full address. Only a missing scheme is added; http stays refused.
 export const typedOrigin=value=>{const v=String(value??"").trim();return configuredOrigin(!v||/^[a-z][a-z0-9+.-]*:\/\//i.test(v)?v:"https://"+v);};
 // The web app's own server names the one contacts server it works with, so nobody has to type it. An older one does not: null.
-export async function knownServer(ask=fetch){try{const r=await ask("/server.json",{cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(5000)});return r.ok?configuredOrigin((await r.json()).server):null;}catch{return null;}}
+const askServers=async ask=>{const r=await ask("/server.json",{cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(5000)});return r.ok?r.json():null;};
+export async function knownServer(ask=fetch){try{return configuredOrigin((await askServers(ask)).server);}catch{return null;}}
+// With two servers, each has its own place. An answer that is not fully understood counts as no answer.
+export async function knownPlaces(ask=fetch){
+ try{
+  const said=await askServers(ask),list=said.places??[{place:"radicale",server:said.server}];
+  const places=list.map(({place,server})=>({place,server:configuredOrigin(server)}));
+  if(!places.length||places.length>2||places.some(p=>!["radicale","dav"].includes(p.place))||new Set(places.map(p=>p.place)).size!==places.length||new Set(places.map(p=>p.server)).size!==places.length)return null;
+  return places;
+ }catch{return null;}
+}
 // Browsers describe a lost connection in their own technical words. After a change, it may or may not have arrived.
 async function reach(change,...request){try{return await fetch(...request);}catch(e){throw Error((e?.name==="TimeoutError"?"Contacts took too long to answer.":"Can't reach Contacts.")+(change?" Your change may not be saved. Check your connection, then refresh before you try again.":" Check your connection and try again."));}}
 const refused={502:"Contacts can't reach your contacts server right now. Try again in a moment.",503:"Contacts is busy. Try again in a moment.",401:"Sign-in failed. Check credentials.",403:"The server refused this. If you are signing in, check that the server address is the one this web app is set up for."};
