@@ -273,3 +273,13 @@ The Android app uses the released GoreeCloud UI 1.3.0 library instead of a copy 
 - Tested on a OnePlus Nord N200 (DE2117) with Android 17, using two test copies of the app, invented people and a temporary server. The old and new versions were compared on Contacts, Favorites, Groups, Archive, a contact, its editor and Settings. Contacts, a contact and Settings were also compared in dark mode.
 - Texts and controls are the same. The slimmer bottom bar shows a little more of the list. Headings are bolder, and the background is neutral instead of bluish. No crash was recorded.
 - Not tested: saving changes, tablets, larger text, TalkBack, and an update over the installed app.
+
+## Two contacts servers at the same time, the foundation (2026-12-27)
+
+The gateway and the logic for one list from two servers. The screens do not use it yet, and without `GC_CONTACTS_DAV_UPSTREAM` the app works as before.
+
+- `tests/two_servers_check.py`, with the real engines and invented people, on the home server: signing in to both at once, each password refused by the other server, the link line and a line of another app kept by both, a change based on an old version refused, a read-only and a shared address book of DAV refused for writing, DAV stopped while Radicale is read and changed, and DAV back with everything. No password in the logs of Contacts and DAV.
+- Measured there with 250 people on each server: 0.21 seconds to read DAV and 0.18 seconds to read Radicale, on the same computer. A real network is slower.
+- Radicale was the engine in DAV's own test tools, version 3.9.4 without web pages, run as a plain Radicale. The published image was not used in this check.
+- Every gateway test also runs with two servers. New ones: only the named server is contacted, ten wrong names reach none, a silent server does not stop the other, and wrong settings do not start.
+- Not tested: the screens, a phone, and whether an iPhone or another contacts app keeps the link line.
