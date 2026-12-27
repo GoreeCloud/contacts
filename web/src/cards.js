@@ -50,7 +50,7 @@ export function labeledRows(card,k){return card[k==="TEL"?"phoneEdits":"emailEdi
 export function primaryLine(card){
  return card.group?card.members.length+" members":labeledRows(card,"TEL").find(r=>r.preferred&&r.value.trim())?.value||card.phone.find(v=>v.trim())||labeledRows(card,"EMAIL").find(r=>r.preferred&&r.value.trim())?.value||card.email.find(v=>v.trim())||card.org||"No details yet";
 }
-function fold(line) {let result="",n=0;for(const ch of line){const b=new TextEncoder().encode(ch).length;if(n+b>75){result+="\r\n ";n=1;}result+=ch;n+=b;}return result;}
+export function fold(line) {let result="",n=0;for(const ch of line){const b=new TextEncoder().encode(ch).length;if(n+b>75){result+="\r\n ";n=1;}result+=ch;n+=b;}return result;}
 export function makeCard(data, old) {
   const name=data.name.trim();if(!name||name.length>300)throw Error("Enter a name (up to 300 characters).");
   const uid=old?.uid||crypto.randomUUID();
