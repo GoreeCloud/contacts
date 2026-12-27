@@ -5,14 +5,11 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {drive,pause} from './chromium.mjs';
 const root=fileURLToPath(new URL('../web/dist/',import.meta.url));
 const dir=await fs.mkdtemp(path.join(os.tmpdir(),'gc-contacts-browser-'));
 const download=path.join(dir,'downloads');await fs.mkdir(download);
-const browser=process.env.CHROMIUM_BIN;
-if(!browser)throw Error('Set CHROMIUM_BIN to an installed Chromium executable.');
-const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const xml=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const cards=new Map(), destinationCards=new Map();
 const book='/fixture/book/', destinationBook='/fixture/other/';
@@ -34,6 +31,7 @@ const server=http.createServer(async(req,res)=>{
   const href=req.url.slice(4);
   if(req.method==='PROPFIND'&&href==='/fixture/'){res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(response('/fixture/','<d:resourcetype><d:collection/></d:resourcetype>')+response(book,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>Fixture book</d:displayname>')+(destinationAvailable?response(destinationBook,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>Other fixture book</d:displayname>'):'')));return;}
   if(req.method==='REPORT'&&href===book){reports++;if(failReport){res.writeHead(503).end();return;}res.writeHead(207,{'Content-Type':'application/xml'}).end(multi([...(duplicateReport?[...cards,...cards]:cards)].map(([h,c])=>response(h,'<d:getetag>'+c.tag+'</d:getetag><c:address-data>'+xml(c.raw)+'</c:address-data>')).join('')));return;}
+  if(req.method==='REPORT'&&href===destinationBook){if(failReport){res.writeHead(503).end();return;}res.writeHead(207,{'Content-Type':'application/xml'}).end(multi([...destinationCards].map(([h,raw])=>response(h,'<d:getetag>"other"</d:getetag><c:address-data>'+xml(raw)+'</c:address-data>')).join('')));return;}
   if(href.startsWith(destinationBook)&&href.endsWith('.vcf')&&req.method==='PUT'&&destinationAvailable){
    if(req.headers['if-none-match']!=='*'||destinationCards.has(href)){res.writeHead(412).end();return;}
    let raw='';for await(const chunk of req)raw+=chunk;
@@ -53,39 +51,15 @@ const server=http.createServer(async(req,res)=>{
   res.writeHead(405).end();
  }catch{res.writeHead(500).end();}
 });
-let child, socket;
+let stop=async()=>{};
 try{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const origin='http://127.0.0.1:'+server.address().port;
- child=spawn(browser,['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--user-data-dir='+path.join(dir,'profile'),'about:blank'],{stdio:['ignore','ignore','pipe']});
- let stderr='';child.stderr.on('data',x=>stderr+=x);
- let port;for(let i=0;i<400;i++){const m=stderr.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);if(m){port=m[1];break;}try{const active=(await fs.readFile(path.join(dir,'profile','DevToolsActivePort'),'utf8')).split(/\r?\n/)[0];if(/^\d+$/.test(active)){port=active;break;}}catch(e){if(e.code!=='ENOENT')throw e;}if(child.exitCode!==null)throw Error('Chromium exited: '+stderr.slice(-500));await pause(100);}
- if(!port)throw Error('Chromium DevTools startup timeout: '+stderr.slice(-1200));
- let pages;for(let i=0;i<100;i++){try{pages=await (await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1000)})).json();if(pages.some(x=>x.type==='page'))break;}catch{}await pause(100);}if(!pages?.some(x=>x.type==='page'))throw Error('No DevTools page available.');
- socket=new WebSocket(pages.find(x=>x.type==='page').webSocketDebuggerUrl);
- await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true})});
- let next=0;const pending=new Map();
- function cdp(method,params={}){const id=++next;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});}
- socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result);}if(m.method==='Page.javascriptDialogOpening')cdp('Page.handleJavaScriptDialog',{accept:true}).catch(()=>{});});
- async function js(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
- async function wait(expression){for(let i=0;i<100;i++){try{if(await js(expression))return;}catch(e){if(!/Execution context was destroyed|Cannot find context/i.test(e.message))throw e;}await pause(100);}throw Error('Timed out: '+expression);}
- // Controls are found the way a person finds them: by accessible name, visible, and inside a menu only after opening it.
- const PAGE='(()=>{const seen=e=>e.checkVisibility({visibilityProperty:true});const name=e=>{if(e.getAttribute("aria-label"))return e.getAttribute("aria-label");const c=e.cloneNode(true);c.querySelectorAll("[aria-hidden=true]").forEach(x=>x.remove());return c.textContent.trim()};'+
-  'const pick=all=>{const v=all.find(seen);if(v)return v;const closed=all.map(e=>[e,e.closest(".menu-panel[hidden]")]).find(([e,m])=>m&&seen(m.previousElementSibling)&&getComputedStyle(e).display!=="none");if(closed)closed[1].previousElementSibling.click();return null};'+
-  'const button=l=>pick([...document.querySelectorAll("button")].filter(e=>name(e)===l&&!e.disabled));const label=l=>pick([...document.querySelectorAll("label")].filter(e=>e.textContent.trim().startsWith(l)));const exact=l=>pick([...document.querySelectorAll("label")].filter(e=>name(e)===l));';
- const act=async(find,label,then)=>{await wait('/* '+find+': '+label.replace(/\*/g,'')+' */'+PAGE+'return !!'+find+'('+JSON.stringify(label)+')})()');return js(PAGE+'const e='+find+'('+JSON.stringify(label)+');'+then+'return true})()');};
- const click=label=>act('button',label,'e.click();');
- const input=(label,value)=>act('label',label,'const f=e.querySelector("input,textarea");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f),"value").set.call(f,'+JSON.stringify(value)+');f.dispatchEvent(new Event("input",{bubbles:true}));');
- const select=(label,value)=>act('label',label,'const f=e.querySelector("select");const o=[...f.options].find(o=>o.value==='+JSON.stringify(value)+'||o.textContent==='+JSON.stringify(value)+');if(!o)throw Error("Missing option");f.value=o.value;f.dispatchEvent(new Event("change",{bubbles:true}));');
- const view=async(text='')=>{await wait('[...document.querySelectorAll(".entry")].some(e=>!e.disabled&&e.textContent.includes('+JSON.stringify(text)+'))');await js('[...document.querySelectorAll(".entry")].find(e=>e.textContent.includes('+JSON.stringify(text)+')).click()');};
- // A row opens the read-only person or group first; editing is a second, explicit step.
- const edit=async text=>{await view(text);await wait('!!document.querySelector(".person")');await click('Edit');await wait('!!document.querySelector("form.editor")');};
- // The app asks in its own box. answers(true|false) presses the matching button from then on; answers(null) leaves the box open.
- const ASKED='document.querySelectorAll("dialog.question").length';
- const answers=v=>js('(()=>{window.reply='+v+';if(window.replies)return true;window.replies=[];new MutationObserver(()=>{const d=document.querySelector("dialog.question[open]");if(!d||window.reply===null||d.dataset.done)return;d.dataset.done=1;const b=[...d.querySelectorAll("button")];replies.push(d.querySelector("h2").textContent);setTimeout(()=>b[window.reply?1:0].click(),30)}).observe(document,{subtree:true,childList:true,attributes:true});return true})()');
- const has=s=>'!!document.body&&document.body.innerText.includes('+JSON.stringify(s)+')';
+ const driver=await drive(dir),{cdp,js,wait,act,click,input,select,view,edit,answers,has,PAGE,ASKED}=driver;stop=driver.stop;
+ // Settings has pages. "Everyone" leads out of it again.
+ const settings=async page=>{await click('Settings');await click(page);};
  await cdp('Page.enable');await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:download});
- await cdp('Page.navigate',{url:origin});await wait(has('Connect to your address books'));
+ await cdp('Page.navigate',{url:origin});await wait(has('Open your address book.'));
  await wait('document.querySelector(".brand-icon").complete&&document.querySelector(".brand-icon").naturalWidth===128');
  assert.equal(await js('document.querySelector("link[rel=icon]").getAttribute("href")'),'/assets/contacts-icon.svg');
  assert.equal(await js('getComputedStyle(document.documentElement).getPropertyValue("--gc-brand").trim()'),'#00697A');
@@ -98,32 +72,32 @@ try{
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  // A wrong server is refused before anything is sent on, says so in plain words, and keeps what was typed except the password.
- await input('Server','http://carddav.example');await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has('Enter the address of your CardDAV server'));
+ await input('Server','http://carddav.example');await input('Username','fixture');await input('Password','fixture-only');await click('Sign in');await wait(has('Enter the address of your CardDAV server'));
  assert.deepEqual(await js('["server","username","password"].map(n=>document.querySelector("[name="+n+"]").value)'),['http://carddav.example','fixture','fixture-only']);
- await input('Server','other.example');await click('Connect');await wait(has('check that the server address is the one this web app is set up for'));assert.equal(await js('document.querySelector("[name=password]").value'),'');
+ await input('Server','other.example');await click('Sign in');await wait(has('check that the server address is the one this web app is set up for'));assert.equal(await js('document.querySelector("[name=password]").value'),'');
  // When the gateway names its server, nobody types it. A lost connection is told in plain words.
  namesServer=true;await cdp('Page.reload');await wait(has('passes it on to carddav.example'));assert.equal(await js('document.querySelectorAll(".login input").length'),2);
  await cdp('Network.enable');await cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
- await input('Username','fixture');await input('Password','fixture-only');await click('Connect');await wait(has("Can't reach Contacts. Check your connection and try again."));
+ await input('Username','fixture');await input('Password','fixture-only');await click('Sign in');await wait(has("Can't reach Contacts. Check your connection and try again."));
  await cdp('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
- await input('Password','fixture-only');await click('Connect');await wait(has('No matching entries.'));
+ await input('Password','fixture-only');await click('Sign in');await wait(has('No matching entries.'));
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false});
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await click('New contact');await wait(has('Create contact'));assert.ok(await js('getComputedStyle(document.querySelector(".list-pane")).display==="none"&&getComputedStyle(document.querySelector(".bar")).display==="none"&&document.documentElement.scrollWidth<=innerWidth'));
  await click('Cancel');await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await click('New contact');await input('Name','Synthetic Contact');await input('Email addresses','fixture@example.invalid');await click('Save');await wait(has('Synthetic Contact'));assert.equal(cards.size,1);
- await wait(has('Last updated:'));failReport=true;await click('Refresh');await wait(has("Couldn't update"));assert.ok(await js('!document.querySelector(".entry")'));assert.ok(await js(has('Address book not loaded. Refresh to retry.')));assert.equal(cards.size,1);failReport=false;await click('Refresh');await wait(has('Synthetic Contact'));await wait(has('Last updated:'));
- duplicateReport=true;await click('Refresh');await wait(has("Couldn't update"));assert.ok(await js('!document.querySelector(".entry")'));assert.equal(cards.size,1);duplicateReport=false;await click('Refresh');await wait(has('Synthetic Contact'));
+ await wait(has('Last updated:'));failReport=true;await click('Refresh');await wait(has('Your contacts server is not answering'));assert.ok(await js(has('You see it as it was at')));await view('Synthetic Contact');await wait(has('You can change this again when it does.'));assert.deepEqual(await js('["Edit","Add to favorites","New contact"].map(l=>[...document.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")===l).disabled)'),[true,true,true]);assert.equal(cards.size,1);failReport=false;await click('Refresh');await wait(has('Synthetic Contact'));await wait(has('Last updated:'));
+ duplicateReport=true;await click('Refresh');await wait(has("Your contacts server couldn't be read"));assert.ok(await js('document.querySelector("[aria-label=\'New contact\']").disabled'));assert.equal(cards.size,1);duplicateReport=false;await click('Refresh');await wait(has('Synthetic Contact'));
  await click('New group');await input('Name','Synthetic Group');await js('document.querySelector("input[type=checkbox]").click()');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
  const group=[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.match(group.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:/);
- await click('Synthetic Group');await wait(has('Synthetic Contact'));
+ await click('Groups');await view('Synthetic Group');await wait(has('Synthetic Contact'));
  await click('Everyone');await edit();await input('Name','Updated Contact');await click('Save');await wait(has('Updated Contact'));
  const before=reports;await answers(false);await click('Export address book');await wait(ASKED+'===0&&!document.querySelector("[role=status]")');await pause(200);assert.equal((await fs.readdir(download)).length,0);assert.equal(reports,before);
  await answers(true);await click('Export address book');await wait(has('Export prepared'));
  let file;for(let i=0;i<100;i++){file=(await fs.readdir(download)).find(x=>x.endsWith('.vcf'));if(file)break;await pause(100);}
  assert.ok(file);const data=await fs.readFile(path.join(download,file),'utf8');assert.equal(data.match(/BEGIN:VCARD/g).length,2);assert.match(data,/Updated Contact/);assert.match(data,/X-ADDRESSBOOKSERVER-MEMBER/);
- await click('Settings');await click('Encrypted backup');await input('Backup passphrase','fixture-backup-only');await input('Confirm backup passphrase','mismatch-passphrase');
+ await settings('Backup and files');await click('Encrypted backup');await input('Backup passphrase','fixture-backup-only');await input('Confirm backup passphrase','mismatch-passphrase');
  assert.ok(await js('[...document.querySelectorAll("button")].find(x=>x.textContent.trim()==="Encrypt and save").disabled'));
  await click('Cancel backup');assert.equal((await fs.readdir(download)).length,1);
  await click('Encrypted backup');await input('Backup passphrase','fixture-backup-only');await input('Confirm backup passphrase','fixture-backup-only');
@@ -148,17 +122,17 @@ try{
  await click('Restore group: Synthetic Group');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,1);memberBefore.tag=originalTag;
  await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait('!!document.querySelector("[aria-label^=\'Restore group: Synthetic\']")');
  await click('Restore group: Synthetic Group');await wait(has('Group restored and verified.'));assert.equal(cards.size,2);assert.equal(memberBefore.tag,originalTag);assert.equal(memberBefore.raw,originalRaw);assert.equal([...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group')).raw,group.raw);
- await click('Done');await click('Everyone');
+ await click('Everyone');
  await edit();
  const entry=[...cards].find(([,v])=>v.raw.includes('Updated Contact'));entry[1].tag='"external-change"';await click('Move to Trash');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,2);await click('Cancel');await click('Refresh');await wait(has('Updated Contact'));await view();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
  assert.match(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED:TRUE/);assert.equal(group.raw,[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group')).raw);
  await click('Trash');await wait(has('Updated Contact'));await view();await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry")&&!document.querySelector("[role=status]")');assert.doesNotMatch(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED/);
  await view();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');await click('Trash');await wait(has('Updated Contact'));await view();
  await answers(false);await click('Delete permanently');await pause(300);assert.equal(cards.size,2);await answers(true);await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);await click('Everyone');
- await click('Settings');await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 person is missing from Fixture book. 0 already here.'));
+ await settings('Backup and files');await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 person is missing from Fixture book. 0 already here.'));
  assert.equal(cards.size,1);await click('Close backup');assert.equal(cards.size,1);
  await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 person is missing from Fixture book. 0 already here.'));await click('Restore missing people');await wait(has('Done: 1 added'));assert.equal(cards.size,2);
- assert.match([...cards.values()].find(v=>v.raw.includes('Updated Contact')).raw,/FN:Updated Contact/);await click('Done');await click('Everyone');
+ assert.match([...cards.values()].find(v=>v.raw.includes('Updated Contact')).raw,/FN:Updated Contact/);await click('Everyone');
  await edit();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await click('Trash');await wait(has('Updated Contact'));await view();await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);await click('Everyone');
  // Select an actual UTF-8 vCard file using Chromium's file-input protocol.
  const vcf=path.join(dir,'fixture-import.vcf');
@@ -221,12 +195,12 @@ try{
  await edit();await choosePhoto();await click('Save');
  await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry .avatar img")&&document.querySelector(".entry .avatar img").naturalWidth===1');
  assert.match(detailCard(),/PHOTO;ENCODING=b;TYPE=JPEG:/);
- await click('Settings');await wait(has('Appearance'));
+ await settings('Look');await wait(has('Theme'));
  await js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Theme")).querySelector("select");e.value="dark";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
  await wait('getComputedStyle(document.documentElement).getPropertyValue("--gc-brand").trim()==="#8BE7F1"');
- await toggle('Show photos in the list');await toggle('Show details under names');await click('Done');
+ await toggle('Show photos in the list');await toggle('Show details under names');await click('Everyone');
  await wait('!!document.querySelector(".entry")&&!document.querySelector(".entry .avatar img")&&!document.querySelector(".entry small")');
- await click('Settings');await toggle('Show photos in the list');await toggle('Show details under names');await click('Done');
+ await settings('Look');await toggle('Show photos in the list');await toggle('Show details under names');await click('Everyone');
  await wait('!!document.querySelector(".entry .avatar img")&&document.querySelector(".entry .avatar img").naturalWidth===1&&!!document.querySelector(".entry small")');
 
  assert.match(detailCard(),/NOTE:private fixture/);
@@ -263,12 +237,12 @@ try{
  await chooseDestination();destinationAvailable=false;await click('Create copy');await wait(has('Unsupported destination'));assert.equal(destinationCards.size,0);assert.equal(detailCard(),original);
  destinationAvailable=true;await click('Create copy');await wait(has('Contact copy created in destination address book.'));assert.equal(destinationCards.size,1);assert.equal(cards.size,count+1);assert.equal(detailCard(),original);
  const crossCopy=[...destinationCards.values()][0];assert.match(crossCopy,/FN:Élodie Example/);assert.doesNotMatch(crossCopy,/UID:fixture-import|NOTE:|PHOTO|X-GOREECLOUD/);
- await click('Settings');await toggle('Compact list');await click('Done');
+ await settings('Look');await toggle('Compact list');await click('Everyone');
  assert.ok(await js('document.querySelector(".directory-panel").classList.contains("compact-directory")'));
  assert.ok(await js('document.querySelector(".entry").getBoundingClientRect().height>=48'));
  await select('Jump to section','N');
  assert.ok(await js('document.activeElement.classList.contains("entry")&&document.activeElement.textContent.includes("New Batch")'));
- await click('Settings');await toggle('Compact list');await click('Done');
+ await settings('Look');await toggle('Compact list');await click('Everyone');
  assert.ok(await js('!document.querySelector(".directory-panel").classList.contains("compact-directory")'));
  // Bulk management: verify all revisions first, no writes on stale selection, then bounded partial outcomes.
  await click('Manage contacts');await click('Select first 25');await click('Review selection');await click('Back to selection');await click('Cancel management');
@@ -353,7 +327,7 @@ try{
  // On a phone, Back goes from editing to the person, then to the list, and only then would leave.
  await cdp('Emulation.setDeviceMetricsOverride',NARROW);await wait('document.querySelector(".person").checkVisibility()');await click('Edit');await wait('!!document.querySelector("form.editor")');
  await js('history.back()');await wait('!document.querySelector(".editor")&&document.querySelector(".person").checkVisibility()');await js('history.back()');await wait('!document.querySelector(".person")&&document.querySelector(".list-pane").checkVisibility()');
- await click('Settings');await wait(has('Appearance'));await js('history.back()');await wait('document.querySelector(".list-pane")?.checkVisibility()');assert.ok(await js('!JSON.stringify(history.state).includes("bulk")&&!location.href.includes("bulk")&&!location.hash'));
+ await click('Settings');await click('Look');await wait(has('Theme'));await js('history.back()');await wait('document.querySelector(".settings-nav")?.checkVisibility()&&!document.querySelector(".settings-panel").checkVisibility()');await js('history.back()');await wait('document.querySelector(".list-pane")?.checkVisibility()');assert.ok(await js('!JSON.stringify(history.state).includes("bulk")&&!location.href.includes("bulk")&&!location.hash'));
  // Firefox on Android puts its address bar over the bottom of the window. The bar stays inside the part of the page that is visible.
  await js('document.querySelector("main").style.height="700px"');assert.deepEqual(await js('(()=>{const b=document.querySelector(".bar").getBoundingClientRect(),x=b.x+b.width/8,y=b.y+b.height/2;return [b.bottom<=700,b.top>600,document.elementFromPoint(x,y).closest("button").textContent]})()'),[true,true,'People']);await js('document.querySelector("main").style.height=""');
  // Archived, Trash and a group are not in the bar, so they have a way back on the page and with the browser's Back.
@@ -376,7 +350,7 @@ try{
  assert.equal(await js('[...document.querySelectorAll("label")].find(l=>l.textContent==="Birthday").querySelector("input").type'),'date');await click('Cancel');
  await view('New Batch');await click('Move to Trash');await wait('!document.querySelector(".person")&&!document.querySelector("[role=status]")');await click('Trash');await view('New Batch');await wait(has('In Trash'));
  assert.equal(await js('document.querySelectorAll(".editor a").length'),0);assert.ok(await js(has('+1 (205) 555-0142')));await fits('Trash');await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
- await click('Settings');await fits('settings');assert.deepEqual(await js('[...document.querySelectorAll(".links a")].map(a=>[a.target,a.rel]).filter(([t,r])=>t!=="_blank"||r!=="noopener noreferrer")'),[]);await click('Done');
+ for(const page of ['Where contacts are kept','Look','Same person twice','Backup and files','Privacy','AI','Help and problem reports']){await settings(page);await fits('settings: '+page);}assert.deepEqual(await js('[...document.querySelectorAll(".links a")].map(a=>[a.target,a.rel]).filter(([t,r])=>t!=="_blank"||r!=="noopener noreferrer")'),[]);await click('Everyone');
  await click('Manage contacts');await fits('managing');await click('Cancel management');
  // Another app's file name, with a space, "@" and an accent and no ending, opens, saves and deletes like any other.
  const odd='/fixture/book/Zo%C3%AB%20Odd%40home';cards.set(odd,{raw:'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:odd-name\r\nFN:Zoë Odd\r\nEND:VCARD\r\n',tag:'"odd"'});
@@ -387,7 +361,7 @@ try{
  await js('(()=>{window.fixtureTimers=new Map();window.fixtureNow=Date.now;window.fixtureSetInterval=window.setInterval;window.fixtureClearInterval=window.clearInterval;window.setInterval=(fn,ms,...args)=>{if(ms!==5000)return window.fixtureSetInterval(fn,ms,...args);const id=window.fixtureSetInterval(()=>{},2147483647);window.fixtureTimers.set(id,fn);return id};window.clearInterval=id=>{window.fixtureTimers.delete(id);return window.fixtureClearInterval(id)};return true})()');
  await click('Settings');await wait(has('Keep the list up to date'));
  assert.equal(await js('[...document.querySelectorAll("label")].find(l=>l.textContent.trim()==="Keep the list up to date").querySelector("input").checked'),false);
- await toggle('Keep the list up to date');await click('Done');
+ await toggle('Keep the list up to date');await click('Everyone');
  await wait('window.fixtureTimers.size===1');
  const tick=()=>js('(()=>{document.activeElement?.blur();[...window.fixtureTimers.values()].forEach(f=>f());return true})()');
  const baseline=reports;
@@ -401,14 +375,14 @@ try{
  // Hidden documents must not initiate a read even when it is due.
  await js('Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"})');await tick();await pause(100);assert.equal(reports,duringEdit);
  await js('delete document.visibilityState');
- failReport=true;await tick();await wait(has("Couldn't update"));await wait('window.fixtureTimers.size===0');assert.equal(reports,duringEdit+1);
+ failReport=true;await tick();await wait(has('Your contacts server is not answering'));await wait('window.fixtureTimers.size===0');assert.equal(reports,duringEdit+1);
  await tick();await pause(100);assert.equal(reports,duringEdit+1);
  failReport=false;await click('Refresh');await wait(has('Last updated:'));await wait('window.fixtureTimers.size===1');
- await click('Settings');await toggle('Keep the list up to date');await click('Done');await wait('window.fixtureTimers.size===0');
+ await click('Settings');await toggle('Keep the list up to date');await click('Everyone');await wait('window.fixtureTimers.size===0');
  await js('(()=>{Date.now=window.fixtureNow;window.setInterval=window.fixtureSetInterval;window.clearInterval=window.fixtureClearInterval;return true})()');
- await click('Sign out');await wait(has('Connect to your address books'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);assert.equal(await js('document.documentElement.dataset.gcTheme'),'auto');
+ await click('Settings');await click('Sign out');await wait(has('Open your address book.'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);assert.equal(await js('document.documentElement.dataset.gcTheme'),'auto');
  console.log('PASS Chromium: unsaved-draft guard, browser Back closes one screen at a time, task screens at five widths with 44px targets, read-only Trash, floating navigation, lettered list, read-only person and group view, safe links, one-tap favorite/archive with revision guard, menus and arrow keys, phone pages, branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale Trash rejection, recoverable Trash, restore, canceled and confirmed permanent delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, structured names and preferred/labeled phone/email edits, address and relationship add/edit/remove, photo picker/preview/cancel/save/avatar/remove, settings/theme/photo/detail preferences, selected-field sharing, bulk import/cancel/skip/partial failure, contact copy and non-destructive combine, failed read/retry, cross-book copy, section jump, compact directory, bulk management cancellation/stale/partial/success/archive/restoration, edit conflict recovery, bulk group membership, opt-in refresh interval/edit/hidden/error guards, sign-out and empty storage.');
 }finally{
- if(socket)socket.close();if(child&&child.exitCode===null){child.kill();await new Promise(r=>child.once('exit',r));}
+ await stop();
  await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});
 }

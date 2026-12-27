@@ -20,6 +20,7 @@ jobs:
           set -euo pipefail
           browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
           CHROMIUM_BIN="$browser" node tests/browser-smoke.mjs
+          CHROMIUM_BIN="$browser" node tests/two-places-smoke.mjs
   practice:
     runs-on: ubuntu-24.04
     steps:

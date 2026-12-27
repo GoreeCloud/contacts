@@ -14,7 +14,7 @@ from xml.etree import ElementTree
 HERE = Path(__file__).resolve().parents[1]
 DAV, PYTHON = Path(os.environ["DAV_SOURCE"]).resolve(), os.environ["DAV_PYTHON"]
 LINK = "X-GOREECLOUD-LINK:0f8fad5b-d9cb-469f-a165-70867728950e"
-BOOKS = b'<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>'
+BOOKS = b'<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/><d:current-user-privilege-set/></d:prop></d:propfind>'
 ALL = (b'<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><c:address-data/></d:prop>'
        b'<c:filter/></c:addressbook-query>')
 NEW_BOOK = (b'<d:mkcol xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:set><d:prop><d:resourcetype><d:collection/><c:addressbook/>'
@@ -159,6 +159,10 @@ def main():
             def books(place):
                 tree = ElementTree.fromstring(ask(place, "PROPFIND", "/owen/", BOOKS, want=207, **xml))
                 return {r.findtext("{DAV:}href"): r.findtext(".//{DAV:}displayname") for r in tree if r.find(".//{urn:ietf:params:xml:ns:carddav}addressbook") is not None}
+            def changeable(place):
+                """The address books that the web app offers for saving: the server says so itself."""
+                tree = ElementTree.fromstring(ask(place, "PROPFIND", "/owen/", BOOKS, want=207, **xml))
+                return {r.findtext("{DAV:}href") for r in tree if any(r.find(".//{DAV:}current-user-privilege-set/{DAV:}privilege/{DAV:}" + w) is not None for w in ("all", "write", "write-content"))}
             def everyone(place, book):
                 tree = ElementTree.fromstring(ask(place, "REPORT", book, ALL, want=207, **xml))
                 return {r.findtext("{DAV:}href"): (r.findtext(".//{DAV:}getetag"), re.sub(r"\r?\n[ \t]", "", r.findtext(".//{urn:ietf:params:xml:ns:carddav}address-data"))) for r in tree}
@@ -189,6 +193,9 @@ def main():
             put("dav", "/owen/school/x.vcf", card("x", "Not Allowed"), want=403)
             put("dav", "/owen/anna~club/x.vcf", card("x", "Not Allowed"), want=403)
             ask("dav", "MKCOL", "/owen/made-here/", NEW_BOOK, want=403, Content_Type="application/xml")
+            assert {b for b in changeable("dav") if b in found} == {"/owen/home/"}, changeable("dav")
+            assert "/owen/family/" in changeable("radicale")
+            print("ok: both servers say which address books can be changed, and DAV names the read-only and the shared one as not")
             print("ok: DAV refuses changes in a read-only and in a shared address book, and new address books")
 
             stop_dav()

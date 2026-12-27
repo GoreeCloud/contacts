@@ -10,7 +10,16 @@ NS = "{http://schemas.android.com/apk/res/android}"
 SVG_NS = "{http://www.w3.org/2000/svg}"
 SHA = "b41cbaae13ec5139576961ca34bcd15b9793663ef82a573c6890febb30a22bd3"
 
+MARKS = {"mark-dav.svg": "b903a248679afd4f9b4e736f7cc8b455d5367b2c3ab4b210d72cd0c71ed80f68", "mark-radicale.svg": "3dd9c89d08e01b02332db2f7171e50e7474fbe4de83abe56bd03c4739d2dce9a"}
+
 class BrandAssets(unittest.TestCase):
+    def test_marks_of_the_two_places_are_the_approved_ones(self):
+        for name, sha in MARKS.items():
+            raw = (ROOT / "web/public/assets" / name).read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), sha, name)
+            for unsafe in (b"<script", b"href=", b"onload", b"<style"):
+                self.assertNotIn(unsafe, raw)
+
     def test_pinned_master_and_platform_paths(self):
         self.assertEqual(hashlib.sha256(SVG.read_bytes()).hexdigest(), SHA)
         source = ET.parse(SVG).getroot()

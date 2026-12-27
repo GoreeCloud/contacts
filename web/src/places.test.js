@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parse,makeCard,labeledRows,values} from "./cards.js";
-import {people,inPlace,placeLabel,differences,onlyIn,settle,carryOver,suggestions,linkedRaw,unlinkedRaw,apartRaw,linkId,copyRaw,arrived,cardId} from "./places.js";
+import {people,inPlace,placeLabel,differences,onlyIn,settle,carryOver,suggestions,linkedRaw,unlinkedRaw,apartRaw,linkId,copyRaw,arrived,cardId,listing,duplicateCount,personFacts,personGroups} from "./places.js";
 const ID="0f8fad5b-d9cb-469f-a165-70867728950e",OTHER="7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const card=(place,uid,lines,more={})=>{const raw=["BEGIN:VCARD","VERSION:3.0","UID:"+uid,...lines,"END:VCARD"].join("\r\n")+"\r\n";return {...parse(raw),place,href:"/owen/"+(place==="dav"?"home":"family")+"/"+uid+".vcf",etag:'"1"',...more};};
 const again=(old,raw)=>({...parse(raw),place:old.place,href:old.href,etag:'"2"'});
@@ -90,4 +90,26 @@ test("a number that another app saved in its own form is never changed or lost, 
  assert.deepEqual(changed.phone,["3125550101","3125550199"]);assert.match(changed.raw,/type=CELL;type=VOICE;type=pref:3125550101/);
  const now=again(mine,makeCard({...mine,phoneEdits:[{...row,value:"3125550199"}]},mine));
  assert.deepEqual(differences(people([now,changed])[0]).map(d=>[d.dav,d.from]),[["3125550101","dav"]]);
+});
+test("the list finds a linked person by either card, keeps places apart and shows everybody once",()=>{
+ const [a,b]=nora(),ben=card("radicale","b",["FN:Ben Okafor","TEL:(312) 555-0199"]),amara=card("dav","a",["FN:Amara Cole","TEL:(312) 555-0199"]),old=card("dav","o",["FN:Old","X-GOREECLOUD-ARCHIVED:TRUE"]),gone=card("radicale","x",["FN:Gone","X-GOREECLOUD-TRASHED:TRUE"]);
+ const group=card("dav","g",["FN:Family","X-ADDRESSBOOKSERVER-KIND:group","X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:n1","X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:b"]),all=[b,ben,a,amara,old,gone,group];
+ const names=o=>listing(all,o).map(p=>p.main.name);
+ assert.deepEqual(names({}),["Amara Cole","Ben Okafor","Nora Field"]);assert.deepEqual(names({sort:"reverse"}),["Nora Field","Ben Okafor","Amara Cole"]);
+ assert.deepEqual(names({show:"dav"}),["Amara Cole","Nora Field"]);assert.deepEqual(names({show:"radicale"}),["Ben Okafor","Nora Field"]);assert.deepEqual(names({show:"both"}),["Nora Field"]);
+ assert.deepEqual(names({query:"555-0157"}),["Nora Field"]);assert.deepEqual(names({query:"music"}),["Nora Field"]);
+ assert.deepEqual(names({scope:"archive"}),["Old"]);assert.deepEqual(names({scope:"trash"}),["Gone"]);assert.deepEqual(names({scope:"groups"}),["Family"]);
+ // The group is in DAV. Ben has the same identifier as a member, but he is in Radicale, so he is not in it.
+ assert.deepEqual(names({scope:"g:"+cardId(group)}),["Nora Field"]);assert.deepEqual(names({scope:"g:dav:/gone.vcf"}),[]);
+ // The same number in two places is a matter for linking, not a duplicate in one address book.
+ assert.deepEqual(names({mode:"duplicates"}),[]);assert.equal(duplicateCount(all),0);
+ assert.equal(duplicateCount([...all,card("radicale","b2",["FN:Benny","TEL:3125550199"])]),2);
+});
+test("the page of a linked person shows every detail once and marks what one place has alone",()=>{
+ const [p]=people(nora()),rows=personFacts(p,"en-US").map(r=>[r.icon,r.value,r.only]);
+ assert.deepEqual(rows,[["phone","(312) 555-0142",null],["phone","(312) 555-0157","radicale"],["mail","nora@example.com",null],["cake",rows[3][1],"dav"]]);
+ const [q]=people([card("dav","n1",["FN:N","BDAY:1980-03-08","X-GOREECLOUD-LINK:"+ID]),card("radicale","n2",["FN:N","BDAY:1980-03-09","X-GOREECLOUD-LINK:"+ID])]);
+ assert.deepEqual(personFacts(q,"en-US").map(r=>r.only),[null]);
+ const g=(place,book,uid)=>({...card(place,"g"+uid+book,["FN:"+place+book,"X-ADDRESSBOOKSERVER-KIND:group","X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:"+uid]),href:"/owen/"+book+"/g.vcf"});
+ assert.deepEqual(personGroups(p,[g("dav","home","n1"),g("dav","other","n1"),g("radicale","family","n1"),g("radicale","family","n2")]).map(x=>x.name),["davhome","radicalefamily"]);
 });

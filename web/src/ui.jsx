@@ -41,5 +41,5 @@ export function Avatar({card,large=false,show=true}){
  const blob=useMemo(()=>card.group||!show?null:displayPhoto(cardPhoto(card.raw,card.photoEdit)),[card.raw,card.photoEdit,card.group,show]);
  const [rendered,setRendered]=S(null),[failed,setFailed]=S(null);
  useEffect(()=>{if(!blob){setRendered(null);return;}const u=URL.createObjectURL(blob);setRendered({blob,url:u});return()=>URL.revokeObjectURL(u);},[blob]);
- return <span aria-hidden="true" className={"avatar tint-"+tint(card)+(large?" avatar-large":"")}>{rendered?.blob===blob&&blob&&failed!==rendered.url?<img src={rendered.url} alt="" onError={()=>setFailed(rendered.url)}/>:initials(card.name)}</span>;
+ return <span aria-hidden="true" className={"avatar tint-"+tint(card)+(large?" avatar-large":"")}>{rendered?.blob===blob&&blob&&failed!==rendered.url?<img src={rendered.url} alt="" onError={()=>setFailed(rendered.url)}/>:card.name?initials(card.name):<Icon name={card.group?"users":"camera"}/>}</span>;
 }
