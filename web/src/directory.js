@@ -25,13 +25,14 @@ export function directory(cards,{query="",scope="all",sort="name",mode="any"}={}
     if(scope!=="groups"&&((mode==="phone"&&!c.phone.some(v=>v.trim()))||(mode==="email"&&!c.email.some(v=>v.trim()))||(mode==="duplicates"&&!dup.has(c.href))))return false;
     return !q||[c.name,c.org,c.nickname,c.title,...c.email,...c.phone].some(v=>normalized(v).includes(q))||!!digits&&c.phone.some(v=>phoneKey(v).includes(digits));
   });
-  return results.sort((a,b)=>{
-    const name=normalized(a.name).localeCompare(normalized(b.name))||a.href.localeCompare(b.href);
-    if(sort==="reverse")return -name;
-    if(sort==="org"){const x=normalized(a.org),y=normalized(b.org);return (x&&y?x.localeCompare(y):x?-1:y?1:0)||name;}
-    return name;
-  });
+  return results.sort(inOrder(sort));
 }
+export const inOrder=sort=>(a,b)=>{
+  const name=normalized(a.name).localeCompare(normalized(b.name))||a.href.localeCompare(b.href);
+  if(sort==="reverse")return -name;
+  if(sort==="org"){const x=normalized(a.org),y=normalized(b.org);return (x&&y?x.localeCompare(y):x?-1:y?1:0)||name;}
+  return name;
+};
 
 // Index only the displayed results, without modifying or reordering cards.
 export function sectionLabel(name){

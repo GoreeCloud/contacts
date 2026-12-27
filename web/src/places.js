@@ -1,9 +1,9 @@
 // Contacts from two servers in one list: who is kept where, who is linked, and what differs. No DOM, no network, no storage.
 // A card is what dav.js returns, with "place" added: "radicale" or "dav". Two servers may use the same address, so only place and address together name a card.
-import {unfold,key,values,fold,labeledRows,makeCard,parse} from "./cards.js";
-import {phoneKey,normalized} from "./directory.js";
+import {unfold,key,values,fold,labeledRows,makeCard,nameParts,parse} from "./cards.js";
+import {directory,duplicatePaths,inOrder,phoneKey,normalized} from "./directory.js";
 import {typeLabel} from "./labeled.js";
-import {formatAddress} from "./person.js";
+import {facts,formatAddress,groupsOf} from "./person.js";
 
 export const PLACES={dav:"DAV",radicale:"Radicale"},ORDER=["dav","radicale"];
 export const cardId=c=>c.place+":"+c.href;
@@ -138,6 +138,7 @@ export function carryOver(before,after,other){
   next[list]=[...kept,...added.filter(v=>!kept.some(x=>eq(x)===eq(v))).map(v=>field==="website"?v:{...v,source:null})];
  }
  if(after.photoEdit!==undefined)next.photoEdit=after.photoEdit;
+ if(after.nameEdit&&nameParts(other))next.nameEdit=after.nameEdit;
  return next;
 }
 
@@ -165,3 +166,30 @@ export function arrived(raw,fresh){
  const [a,b]=[{...want,place:"dav"},{...got[0],place:"radicale"}];
  return differences({linked:true,places:["dav","radicale"],cards:[a,b]}).length||want.favorite!==b.favorite||want.archived!==b.archived||b.trashed?null:got[0];
 }
+
+// The list on the screen: one entry for each person, or for each group. Each place is searched on its own, because two servers may use the same address.
+// A linked person is found by what either card says.
+export function listing(cards,{scope="all",show="all",query="",mode="any",sort="name"}={}){
+ const group=scope.startsWith("g:")&&cards.find(c=>c.group&&"g:"+cardId(c)===scope);
+ const pool=scope.startsWith("g:")?cards.filter(c=>group&&!c.group&&c.place===group.place&&bookOf(c)===bookOf(group)&&group.members.includes(c.uid)):cards;
+ const found=new Set(ORDER.flatMap(place=>directory(pool.filter(c=>c.place===place),{query,mode,sort,scope:scope.startsWith("g:")?"all":scope})));
+ const entries=scope==="groups"?cards.filter(c=>c.group).map(c=>({id:cardId(c),main:c,cards:[c],places:[c.place],linked:false})):people(cards.filter(c=>!c.group));
+ const order=inOrder(sort);
+ return entries.filter(p=>inPlace(p,show)&&p.cards.some(c=>found.has(c))).sort((a,b)=>order(a.main,b.main)||a.id.localeCompare(b.id));
+}
+export const duplicateCount=cards=>ORDER.reduce((n,place)=>n+duplicatePaths(cards.filter(c=>c.place===place)).size,0);
+
+// What the page of a person shows. For a linked person that is everything from both cards, and "only" names the place that has a detail alone.
+const sameFact=r=>r.copy+":"+(r.copy==="phone number"?same.phone(r.value):r.copy==="email address"?mail(r.value):r.value.trim());
+export function personFacts(person,locale){
+ const [a,b]=person.cards.map(c=>facts(c,locale));
+ if(!b)return a;
+ const has=rows=>new Set(rows.map(sameFact)),mine=has(a),theirs=has(b),single=["birthday","anniversary"];
+ const chosen=new Set(differences(person).filter(d=>d.kind==="choose").map(d=>d.field));
+ const mark=(rows,other,place)=>rows.map(r=>({...r,only:other.has(sameFact(r))||chosen.has(r.copy)?null:place}));
+ const rows=[...mark(a,theirs,person.cards[0].place),...mark(b.filter(r=>!mine.has(sameFact(r))&&!(single.includes(r.copy)&&chosen.has(r.copy))),mine,person.cards[1].place)];
+ // Kinds stay together: first all phone numbers, then all emails, and so on.
+ const kinds=[...new Set([...a,...b].map(r=>r.icon))];
+ return rows.map((r,i)=>[r,i]).sort(([x,i],[y,j])=>kinds.indexOf(x.icon)-kinds.indexOf(y.icon)||i-j).map(([r])=>r);
+}
+export const personGroups=(person,groups)=>person.cards.flatMap(c=>groupsOf(c,groups.filter(g=>g.place===c.place&&bookOf(g)===bookOf(c))));

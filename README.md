@@ -1,26 +1,37 @@
 # GoreeCloud Contacts
 
-**Internal document revision:** rev.4  
-**Last edited:** 2026-12-27T01:03:38-06:00
+**Internal document revision:** rev.5  
+**Last edited:** 2026-12-27T08:22:30-06:00
 
-Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.27 development preview — not a production release.**
+Privacy-first contacts for the family ecosystem, kept in Radicale, in GoreeCloud DAV or in both at once: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.27 development preview — not a production release.**
 
-![The web app on a computer: a floating rail, the lettered list and one person shown large. All people are invented.](docs/images/web-desktop.png)
+![The web app on a computer: one list from two places, letter tabs, and one person shown large with a mark for each place. All people are invented.](docs/images/web-desktop.png)
 
 ![The web app on a phone, in light and dark. All people are invented.](docs/images/web-phone.png)
 
-![Editing a contact on a computer. Save stays at the top while the page scrolls.](docs/images/web-edit.png)
+![Comparing what the two places say about one person. Nothing changes until it is saved.](docs/images/web-compare.png)
 
-![Signing in, editing and settings on a phone.](docs/images/web-phone-tasks.png)
+![A new contact. The place is visible before saving.](docs/images/web-edit.png)
+
+![Settings: where contacts are kept.](docs/images/web-settings.png)
+
+![Signing in, comparing, a new contact and the two places on a phone.](docs/images/web-phone-tasks.png)
 
 ## Implemented
 
+- **Two places at once (web app).** Radicale and GoreeCloud DAV are read side by side into one list. A mark shows where each person is kept: a square for DAV, a circle for Radicale, and the place is also said to screen readers. The list can show one place, both, or only the people in both. One place alone works too and then shows no marks. The Android app still uses one server.
+  - The same person in both places is shown once, only after you link the two. The app suggests pairs that look alike and never links by itself. A link is one private line in both cards, and it can be undone. Nothing is merged.
+  - A change to a linked person is saved in both places. If one place refuses, the app names it, repeats nothing, and shows the difference. Compare lists what differs and changes only what you choose.
+  - New contacts go to Radicale unless you choose DAV or both. The place is visible before you save.
+  - Copying links the two. Moving saves in the other place, reads it back, and only then uses Trash in the old one.
+  - If one server doesn't answer, its people stay in the list as last read and can't be changed. The other place keeps working. Address books that are shared for reading only can't be changed.
+  - Each password goes only to its own server. DAV takes a password made for this app, not the one of your account. Signing in to DAV with GoreeCloud Identity is not built yet.
 - Android sign-in requires the operator’s explicitly entered HTTPS CardDAV origin and own credentials; list and create owned address books. No Android owner-hosted default. The web sign-in shows the one server that its gateway is set up for, and asks for a username and password only.
 - Create, view, search and edit contacts. Recoverable Trash uses an X-GOREECLOUD-TRASHED marker on the same vCard and preserves prior archive/favorite state and group references. Restore from Trash or explicitly confirm permanent deletion there. No automatic purge; other CardDAV clients may still display trashed records. Full-book exports include Trash. Group deletion remains explicitly confirmed and permanent.
 - Create, rename, edit membership and delete groups without deleting member contacts. Group cards use vCard 3 Apple-compatible extension properties; existing vCard 4 KIND/MEMBER groups can be edited. Radicale stores both as vCards, not ACLs.
 - Explicit full-address-book vCard export on web and Android, using a fresh server snapshot; includes group records and private fields only after confirmation, with an unencrypted-file warning. Android uses the system document chooser.
 - Explicit contact duplication and combine preview: create a new UID in an explicitly selected owned address book (including another book), with saved name, organization and supported phone/email fields only; or add missing supported methods to another active contact in the same address book. Normalized duplicate methods are skipped, complex imported methods are left untouched, both original records remain after combining, and existing target preferences are preserved. Fresh source and target revisions checked before conditional write; no cross-record atomic transaction or automatic deletion.
-- Session-only directory read status in both clients: last successful read time, visible failure/retry state, direct Android refresh button; failed reads clear the displayed snapshot rather than implying stale data is current. Status resets on sign-out and address book change. No background synchronization or persistent contact cache.
+- Session-only directory read status in both clients: last successful read time, visible failure/retry state, direct Android refresh button; after a failed read Android clears the list, and the web app keeps the last one, says when it was read and blocks changes to it. Status resets on sign-out and address book change. No background synchronization or persistent contact cache.
 - Accessible directory navigation: jump to an available letter in the currently filtered name-sorted list; accents and non-Latin names are supported, organization sorting disables the jump control. Optional compact directory layout retains minimum touch targets and respects existing photo/detail preferences. Android stores only the density preference locally; web density is session-only.
 - Opt-in automatic directory refresh in both clients: at most once per 60 seconds after a successful read while the app is foregrounded and the directory is idle. Pauses during edits, settings, imports, search and errors; resumes after a successful manual read. Session-only, off by default, no background service or persistent credential/contact cache. An already-started read may complete after focus is lost.
 - Bulk contact management: select up to 25 active contacts from the current filtered view, preview and confirm favorite/unfavorite/archive changes. All selected revisions are checked before any write; conditional writes skip unchanged records, stop on first failure and report confirmed/skipped/unconfirmed/not-attempted counts. No permanent deletion or automatic merge.
@@ -46,7 +57,7 @@ Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web 
 - Android screenshot-driven polish: theme-aware system bars, compact address-book selector with full source names in its menu, icon-led actions, distinct loading/error/empty states, direct empty-state create/import, labeled floating action, compact editor with expandable optional sections and top Save.
 - Native Android contact photos: explicit system photo picker, JPEG/PNG/WebP selection up to 12 MiB and bounded dimensions; resize to 384px longest side and encode JPEG at most 96 KiB. Saved within the existing CardDAV vCard; no remote photo downloads, persistent URI grants or new permissions. Bounded embedded vCard 3.0 JPEG/PNG PHOTO properties may be imported on both clients; both clients now render and edit compatible embedded photos. Selected-field sharing excludes photos. vCard 4.0 photo replacement/import is blocked because the current Radicale/vobject stack truncates data URIs; photo removal is permitted. Existing unsupported photos remain opaque.
 - Web contact photos: local JPEG/PNG picker with pre-decode bounds, local preview and resize to 384px/96 KiB JPEG, explicit save/remove, opaque unsupported photos retained, no remote fetch. Gateway CSP permits self/blob image sources only.
-- Dedicated web Settings: session-only theme, sort, directory photo/detail visibility, address-book refresh, duplicate review and export. No persistent browser storage.
+- Dedicated web Settings with pages: where contacts are kept, look, same person twice, backup and files, privacy, AI, help. Everything is session-only. No persistent browser storage.
 - Dedicated native Settings gear: account and address-book refresh/create, system/light/dark appearance, default sort, photo and list-detail visibility, duplicate review, import/export, GoreeShield capture controls, about and confirmed sign-out. Only local non-sensitive UI preferences persist.
 - Android screenshot privacy: Settings > GoreeShield privacy > Allow screenshots (on by default after successful sign-in); switching off blocks screenshots and screen recording in app windows. Sign-in always protected. Only the local boolean preference is retained. Android/device policies can independently restrict capture.
 
@@ -77,7 +88,7 @@ Web: from web/, run npm ci --ignore-scripts, npm test, npm run build. From root 
 
 Android: JDK 17 or 21, Gradle 9.4.1, Android SDK 37.1, AGP 9.2.0; from android/, gradle :app:testDebugUnitTest :app:assembleDebug. Debug output app/build/outputs/apk/debug/app-debug.apk.
 
-Browser acceptance: after building web/dist, run CHROMIUM_BIN=/path/to/chromium node tests/browser-smoke.mjs from the repository root. Uses synthetic in-memory CardDAV responses only, a disposable browser profile and temporary download directory. No release signing credentials in source.
+Browser acceptance: after building web/dist, run CHROMIUM_BIN=/path/to/chromium node tests/browser-smoke.mjs (one server) and node tests/two-places-smoke.mjs (Radicale and DAV together) from the repository root. Uses synthetic in-memory CardDAV responses only, a disposable browser profile and temporary download directory. No release signing credentials in source.
 
 ## Security and data fidelity
 

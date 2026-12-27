@@ -283,3 +283,15 @@ The gateway and the logic for one list from two servers. The screens do not use 
 - Radicale was the engine in DAV's own test tools, version 3.9.4 without web pages, run as a plain Radicale. The published image was not used in this check.
 - Every gateway test also runs with two servers. New ones: only the named server is contacted, ten wrong names reach none, a silent server does not stop the other, and wrong settings do not start.
 - Not tested: the screens, a phone, and whether an iPhone or another contacts app keeps the link line.
+
+## Two places in the web app (2026-12-27)
+
+The screens for Radicale and GoreeCloud DAV together, built from the drawings that the founder approved on 2026-12-27.
+
+- 96 web unit tests and 34 Python tests pass. The marks are the approved files, checked by checksum.
+- `tests/two-places-smoke.mjs`, in a real Chromium with two pretend servers and invented people: each password goes only to its own server, one list with marks, filters, a search in both cards, a hidden address book, comparing and saving, an edit carried to the other card, a failure in one place named, a new contact in Radicale, DAV or both, linking, keeping apart, undoing a link, copying, moving, choosing several, a group inside one address book, a read-only address book, a silent server, the phone sheet with the browser's Back, and signing out of one place and of all. Eight widths have no hidden sideways content and no target under 44 px.
+- The test was checked too. It failed, as it should, with each of four faults put in on purpose: moving without reading back, an edit that overwrites the other card, people of a silent server left changeable, and a password sent to the wrong server.
+- `tests/browser-smoke.mjs` still passes with one server. It changed where the approved design changed: a failed read now keeps the list, says when it was read and blocks changes, where it used to empty the list. Settings now has pages, and groups have their own page.
+- `tests/two_servers_check.py` also checks that both real engines say which address books can be changed.
+- Different from the drawings: signing in to DAV asks for a user name and a device password. The button for GoreeCloud Identity needs Contacts registered there first.
+- Not tested: real people's data, a real phone, Firefox and Safari, a screen reader, and two servers over a real network.
