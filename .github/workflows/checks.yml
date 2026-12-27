@@ -26,6 +26,20 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Start, check and remove the practice copy
         run: python3 tests/practice_check.py
+  two-servers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      # GoreeCloud DAV is a program of its own with its own license. It is only started here, never built in.
+      - name: Get GoreeCloud DAV and its engine
+        run: |
+          set -euo pipefail
+          git init --quiet "$RUNNER_TEMP/dav"
+          git -C "$RUNNER_TEMP/dav" fetch --quiet --depth 1 https://github.com/GoreeCloud/dav c5e98e5cf0acd97db9b84f9bf71b2adb4d96f75b
+          git -C "$RUNNER_TEMP/dav" checkout --quiet FETCH_HEAD
+          "$RUNNER_TEMP/dav/ci/setup.sh" "$RUNNER_TEMP/dav-tools"
+      - name: Work with a throwaway Radicale and DAV at the same time
+        run: mkdir -p web/dist && DAV_SOURCE="$RUNNER_TEMP/dav" DAV_PYTHON="$RUNNER_TEMP/dav-tools/test/bin/python" python3 -u tests/two_servers_check.py
   android:
     runs-on: ubuntu-24.04
     steps:

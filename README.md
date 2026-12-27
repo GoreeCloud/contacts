@@ -1,7 +1,7 @@
 # GoreeCloud Contacts
 
-**Internal document revision:** rev.3  
-**Last edited:** 2026-12-24T06:47:23-06:00
+**Internal document revision:** rev.4  
+**Last edited:** 2026-12-27T01:03:38-06:00
 
 Privacy-first Radicale CardDAV front ends for the family ecosystem: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.27 development preview — not a production release.**
 
@@ -66,7 +66,7 @@ It opens at `http://localhost:8787`, on that computer only. If the computer has 
 ## Layout
 
 - web/ — React/Vite app, source-only UI components and vCard/CardDAV tests.
-- server/ — fixed-destination same-origin Python gateway to the operator's explicitly configured HTTPS CardDAV origin; loopback-only by default. Does not store user records.
+- server/ — fixed-destination same-origin Python gateway to the operator's explicitly configured HTTPS CardDAV origin, and to GoreeCloud DAV beside it when `GC_CONTACTS_DAV_UPSTREAM` names one; loopback-only by default. Does not store user records.
 - android/ — native Compose, direct TLS CardDAV via OkHttp, separate package com.goreecloud.contacts.dav to avoid overwriting the legacy Android Defaults contacts app.
 - practice/ — the practice copy: one command, its two containers and the invented people.
 - tests/ — gateway regression checks; docs/ — architecture and validation.
@@ -81,7 +81,7 @@ Browser acceptance: after building web/dist, run CHROMIUM_BIN=/path/to/chromium 
 
 ## Security and data fidelity
 
-Only TLS to the fixed Radicale origin; redirects rejected, usernames and resource paths constrained, no persistent passwords, no browser storage or service worker, no Android backups, sign-in screen captures blocked, signed-in capture allowed by default and controlled by a device-local GoreeShield privacy preference. The gateway requires same-origin custom header and verifies the authenticated username matches the requested principal; Radicale enforces authentication and ACLs. Never put real credentials into a fixture or source. Other device accounts and all production data remain untouched.
+Only TLS to the one or two fixed contacts servers, and each password only to its own server; redirects rejected, usernames and resource paths constrained, no persistent passwords, no browser storage or service worker, no Android backups, sign-in screen captures blocked, signed-in capture allowed by default and controlled by a device-local GoreeShield privacy preference. The gateway requires same-origin custom header and verifies the authenticated username matches the requested principal; Radicale enforces authentication and ACLs. Never put real credentials into a fixture or source. Other device accounts and all production data remain untouched.
 
 Existing properties outside edited fields are preserved logically, not byte-for-byte. Editing email/phone values replaces those properties and may remove their labels/types; changing FN does not rewrite structured N. Encoded path names, some imported vCard variants, arbitrary UID group members and advanced vCard metadata need additional interoperability tests. Groups are not sharing permissions. Deleting a contact may leave a dangling group reference; no automatic cascading writes. No Trash, offline editing, OS contacts sync, group vCard import, CSV export or automatic conflict merge yet. Refresh on ambiguous network outcomes; do not retry writes blindly.
 

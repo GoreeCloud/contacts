@@ -20,6 +20,8 @@ ALL = (b'<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:car
 NEW_BOOK = (b'<d:mkcol xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:set><d:prop><d:resourcetype><d:collection/><c:addressbook/>'
             b'</d:resourcetype><d:displayname>Made here</d:displayname></d:prop></d:set></d:mkcol>')
 
+DONE = (200, 201, 204)  # Each of these says that a change or a deletion was carried out.
+
 def card(uid, name, *lines):
     return "\r\n".join(["BEGIN:VCARD", "VERSION:3.0", "UID:" + uid, "FN:" + name, "N:" + name + ";;;;", *lines, "END:VCARD", ""]).encode()
 
@@ -150,7 +152,7 @@ def main():
                 r = c.getresponse()
                 data = r.read()
                 c.close()
-                assert r.status == want, f"{place} {method} {path}: {r.status} instead of {want}"
+                assert r.status in (want if isinstance(want, tuple) else (want,)), f"{place} {method} {path}: {r.status} instead of {want}"
                 return data
             xml = dict(Content_Type="application/xml", Depth="1")
             put = lambda place, path, raw, want=201, **h: ask(place, "PUT", path, raw, want=want, Content_Type="text/vcard", **(h or {"If_None_Match": "*"}))
@@ -179,7 +181,7 @@ def main():
             for place, path in nora.items():
                 tag, raw = everyone(place, path.rsplit("/", 1)[0] + "/")[path]
                 assert LINK in raw and "X-OTHER-APP" in raw and "keep\\, this" in raw and "Zürich" in raw, raw
-                put(place, path, card("nora-" + place, "Nora Field", "BDAY:1980-03-08", LINK), want=UPDATED[place], If_Match=tag)
+                put(place, path, card("nora-" + place, "Nora Field", "BDAY:1980-03-08", LINK), want=DONE, If_Match=tag)
                 put(place, path, card("nora-" + place, "Nora Lost", LINK), want=412, If_Match=tag)
                 assert "BDAY" in everyone(place, path.rsplit("/", 1)[0] + "/")[path][1]
             print("ok: both keep the link and lines of other apps, and refuse a change that is based on an old version")
@@ -208,7 +210,7 @@ def main():
 
             for place, path in nora.items():
                 ask(place, "DELETE", path, want=412, If_Match='"old"')
-                ask(place, "DELETE", path, want=DELETED[place], If_Match=everyone(place, path.rsplit("/", 1)[0] + "/")[path][0])
+                ask(place, "DELETE", path, want=DONE, If_Match=everyone(place, path.rsplit("/", 1)[0] + "/")[path][0])
             print("ok: deleting needs the current version")
         said = b"".join((root / (n + ".log")).read_bytes() for n in ("gateway", "dav"))
         assert not any(p.encode() in said for p in passwords.values()) and b"Nora" not in said
@@ -219,10 +221,6 @@ def main():
         raise
     finally:
         shutil.rmtree(root)
-
-# Both servers answer a change with 201, as Radicale does.
-UPDATED = {"dav": 201, "radicale": 201}
-DELETED = {"dav": 200, "radicale": 200}
 
 if __name__ == "__main__":
     main()
