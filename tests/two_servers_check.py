@@ -190,6 +190,29 @@ def main():
                 assert "BDAY" in everyone(place, path.rsplit("/", 1)[0] + "/")[path][1]
             print("ok: both keep the link and lines of other apps, and refuse a change that is based on an old version")
 
+            # Transfer an actual server-normalized card to the other provider.
+            # A successful response alone must never authorize moving its source.
+            source = "/owen/family/fidelity.vcf"
+            target = "/owen/home/fidelity.vcf"
+            put("radicale", source, card("fidelity", "Fidelity Fixture",
+                "X-OTHER-APP;TYPE=a:opaque", "X-OTHER-APP;TYPE=b:second", "NOTE:long " * 1 + "text " * 30))
+            _, original = everyone("radicale", "/owen/family/")[source]
+            put("dav", target, original.encode())
+            _, copied = everyone("dav", "/owen/home/")[target]
+            proof = r"""
+import {arrived} from './web/src/places.js';
+import {parse} from './web/src/cards.js';
+const {original,copied}=JSON.parse(await new Promise(resolve=>{
+ let s='';process.stdin.setEncoding('utf8');process.stdin.on('data',x=>s+=x);process.stdin.on('end',()=>resolve(s));
+}));
+if(!arrived(original,[parse(copied)])) process.exit(1);
+if(arrived(original,[parse(copied.replace(/X-OTHER-APP[^\r\n]*\r?\n/,'') )])) process.exit(2);
+"""
+            subprocess.run(["node", "--input-type=module", "-e", proof], cwd=HERE,
+                           input=json.dumps({"original": original, "copied": copied}).encode(), check=True)
+            print("ok: actual cross-provider copy retains opaque fields and missing opaque fields refuse confirmation")
+
+
             put("dav", "/owen/school/x.vcf", card("x", "Not Allowed"), want=403)
             put("dav", "/owen/anna~club/x.vcf", card("x", "Not Allowed"), want=403)
             ask("dav", "MKCOL", "/owen/made-here/", NEW_BOOK, want=403, Content_Type="application/xml")

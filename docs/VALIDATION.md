@@ -295,3 +295,9 @@ The screens for Radicale and GoreeCloud DAV together, built from the drawings th
 - `tests/two_servers_check.py` also checks that both real engines say which address books can be changed.
 - Different from the drawings: signing in to DAV asks for a user name and a device password. The button for GoreeCloud Identity needs Contacts registered there first.
 - Not tested: real people's data, a real phone, Firefox and Safari, a screen reader, and two servers over a real network.
+
+Internal document revision: rev.1. Last edited: 2026-12-29T00:54:57+00:00.
+
+## Cross-server copy confirmation
+
+The branch requires the exact intended unfolded property multiset, including extension values, duplicate properties and the intended link marker, before changing the source. Folding and line order may differ; other provider rewrites conservatively refuse confirmation and keep the source unchanged. Synthetic tests cover omitted/changed opaque fields and missing links. Broader provider normalization qualification remains open.

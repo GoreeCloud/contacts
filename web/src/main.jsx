@@ -171,7 +171,7 @@ function App(){
  async function carry({target,people:going,move}){await work(async()=>{
   const to=linkFor(target.place).client,arriving=[];let trouble=null;
   for(const p of going){const old=p.main,id=crypto.randomUUID(),raw=copyRaw(old);if(!usable(old)){trouble=Error(PLACES[old.place]+" can't be changed right now.");break;}
-   try{await to.importCard(target.href,{raw:move?raw:linkedRaw({...old,raw},id)});arriving.push({old,raw,id});}catch(e){trouble=e;break;}}
+   try{const sent=move?raw:linkedRaw({...old,raw},id);await to.importCard(target.href,{raw:sent});arriving.push({old,raw:sent,id});}catch(e){trouble=e;break;}}
   // The contact leaves its old place only after the new place was read again and holds the same contact.
   let done=0;
   if(arriving.length){const there=await to.list(target.href);for(const a of arriving){try{if(!arrived(a.raw,there))throw Error(a.old.name+" could not be confirmed in "+PLACES[target.place]+", so nothing was changed in "+PLACES[a.old.place]+".");await clientOf(a.old).save(bookOf(a.old),move?makeCard({...a.old,trashed:true},a.old):linkedRaw(a.old,a.id),a.old);done++;}catch(e){trouble=e;break;}}}

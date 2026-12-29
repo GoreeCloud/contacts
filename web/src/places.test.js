@@ -82,6 +82,19 @@ test("a copy is complete, and counts only when it arrived unchanged",()=>{
  assert.equal(arrived(raw,[there]),there);assert.equal(arrived(raw,[]),null);assert.equal(arrived(raw,[there,there]),null);
  assert.equal(arrived(raw,[{...there,phone:[],raw:there.raw.replace(/TEL.*\r\n/,"")}]),null);assert.equal(arrived(raw,[{...there,favorite:false}]),null);
 });
+test("copy confirmation preserves opaque values, multiplicity and the requested link",()=>{
+ const a=card("dav","opaque",["FN:Fixture","X-OTHER-APP;TYPE=custom:keep","X-OTHER-APP;TYPE=custom:keep","X-OTHER-APP:second"]);
+ const raw=linkedRaw(a,ID),confirmed=again(a,raw);
+ assert.equal(arrived(raw,[confirmed]),confirmed);
+ for(const altered of [
+  raw.replace("X-OTHER-APP;TYPE=custom:keep\r\n",""),
+  raw.replace("X-OTHER-APP:second","X-OTHER-APP:changed"),
+  unlinkedRaw(confirmed),
+  raw.replace("TYPE=custom","TYPE=other")
+ ])assert.equal(arrived(raw,[again(a,altered)]),null);
+ const lines=raw.trimEnd().split("\r\n"),reordered=[lines[0],...lines.slice(1,-1).reverse(),lines.at(-1)].join("\r\n")+"\r\n";
+ assert.equal(arrived(raw,[again(a,reordered)])?.uid,a.uid);
+});
 test("a number that another app saved in its own form is never changed or lost, and the difference stays visible",()=>{
  const link="X-GOREECLOUD-LINK:"+ID,mine=card("radicale","i",["FN:Iris Vance","TEL;TYPE=CELL:3125550101",link]),phone=card("dav","j",["FN:Iris Vance","TEL;type=CELL;type=VOICE;type=pref:3125550101",link]);
  assert.deepEqual(differences(people([mine,phone])[0]),[]);
