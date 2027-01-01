@@ -13,6 +13,7 @@ const download=path.join(dir,'downloads');await fs.mkdir(download);
 const xml=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const cards=new Map(), destinationCards=new Map();
 const book='/fixture/book/', destinationBook='/fixture/other/';
+const sent=[];
 let revision=0, reports=0, failUid=null, failReport=false, duplicateReport=false, destinationAvailable=true, namesServer=false;
 const response=(href,props)=>'<d:response><d:href>'+href+'</d:href><d:propstat><d:prop>'+props+'</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
 const multi=s=>'<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'+s+'</d:multistatus>';
@@ -30,8 +31,10 @@ const server=http.createServer(async(req,res)=>{
   if(req.headers['x-gc-dav-origin']!=='https://carddav.example'){res.writeHead(403).end();return;}
   const href=req.url.slice(4);
   if(req.method==='PROPFIND'&&href==='/fixture/'){res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(response('/fixture/','<d:resourcetype><d:collection/></d:resourcetype>')+response(book,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>Fixture book</d:displayname>')+(destinationAvailable?response(destinationBook,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>Other fixture book</d:displayname>'):'')));return;}
-  if(req.method==='REPORT'&&href===book){reports++;if(failReport){res.writeHead(503).end();return;}res.writeHead(207,{'Content-Type':'application/xml'}).end(multi([...(duplicateReport?[...cards,...cards]:cards)].map(([h,c])=>response(h,'<d:getetag>'+c.tag+'</d:getetag><c:address-data>'+xml(c.raw)+'</c:address-data>')).join('')));return;}
-  if(req.method==='REPORT'&&href===destinationBook){if(failReport){res.writeHead(503).end();return;}res.writeHead(207,{'Content-Type':'application/xml'}).end(multi([...destinationCards].map(([h,raw])=>response(h,'<d:getetag>"other"</d:getetag><c:address-data>'+xml(raw)+'</c:address-data>')).join('')));return;}
+  // First the versions of everyone, then the contacts that are asked for by their address.
+  const kept=href===book?[...cards].map(([h,c])=>[h,c.tag,c.raw]):href===destinationBook?[...destinationCards].map(([h,raw])=>[h,'"other"',raw]):null;
+  if(kept&&req.method==='PROPFIND'){if(href===book)reports++;if(failReport){res.writeHead(503).end();return;}const rows=kept.map(([h,tag,raw])=>response(h,'<d:resourcetype/><d:getetag>'+tag+'</d:getetag><d:getcontentlength>'+Buffer.byteLength(raw)+'</d:getcontentlength>'));res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(response(href,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype>')+[...rows,...(duplicateReport&&href===book?rows:[])].join('')));return;}
+  if(kept&&req.method==='REPORT'){let body='';for await(const chunk of req)body+=chunk;if(failReport){res.writeHead(503).end();return;}const asked=[...body.matchAll(/<d:href>([^<]+)<\/d:href>/g)].map(m=>m[1]);sent.push(asked.length);res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(asked.map(a=>{const row=kept.find(([h])=>h===a);return row?response(a,'<d:getetag>'+row[1]+'</d:getetag><c:address-data>'+xml(row[2])+'</c:address-data>'):'<d:response><d:href>'+a+'</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>';}).join('')));return;}
   if(href.startsWith(destinationBook)&&href.endsWith('.vcf')&&req.method==='PUT'&&destinationAvailable){
    if(req.headers['if-none-match']!=='*'||destinationCards.has(href)){res.writeHead(412).end();return;}
    let raw='';for await(const chunk of req)raw+=chunk;
@@ -364,11 +367,12 @@ try{
  await toggle('Keep the list up to date');await click('Everyone');
  await wait('window.fixtureTimers.size===1');
  const tick=()=>js('(()=>{document.activeElement?.blur();[...window.fixtureTimers.values()].forEach(f=>f());return true})()');
- const baseline=reports;
+ const baseline=reports;sent.length=0;
  await tick();await pause(100);assert.equal(reports,baseline);
  await js('Date.now=()=>window.fixtureNow()+120000');await tick();await wait('!document.querySelector("[role=status]")');
  for(let i=0;i<100&&reports===baseline;i++)await pause(20);
- assert.equal(reports,baseline+1);await wait('window.fixtureTimers.size===1');
+ // Nothing changed, so only the versions were read and no contact was sent again.
+ assert.equal(reports,baseline+1);assert.deepEqual(sent,[]);await wait('window.fixtureTimers.size===1');
  await click('New contact');await wait('window.fixtureTimers.size===0');await input('Name','Unsaved synthetic draft');
  const duringEdit=reports;await js('Date.now=()=>window.fixtureNow()+240000');await tick();await pause(100);assert.equal(reports,duringEdit);assert.ok(await js(has('Create contact')));
  await click('Cancel');await wait('window.fixtureTimers.size===1');

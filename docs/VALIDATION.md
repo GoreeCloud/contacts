@@ -304,3 +304,13 @@ Before the original goes to Trash, the app reads the copy again and compares eve
 - `tests/two_servers_check.py` moves 20 kinds of contacts between the real Radicale 3.9.4 and the real DAV, in both directions: notations of iPhones, own labels, notes with commas and escapes, unknown lines, old and new photos, vCard 3 and 4. All 40 copies are accepted. All 268 damaged copies, each with one line lost or changed, are refused. With the comparison used before, the same check fails.
 - Both servers write a contact in their own notation when it is first stored, and after that they agree. A contact that another server stored in a different notation could be refused. Then nothing is lost, and the original stays.
 - Not tested: an iPhone itself, and servers other than these two.
+
+## Large address books are read in parts (2027-01-01)
+
+One answer may hold at most 16 MiB. Both servers always send whole contacts, photos included, even when asked for less. An address book with many photos could therefore not be opened at all. Measured with photos of 96 KiB, 100 people are 12.5 MiB. With photos of 500 KiB they are 65 MiB, and the gateway refused the answer.
+
+- The web app now reads the versions and sizes first, about 20 KiB for 100 people. Then it reads only new and changed contacts, in parts of at most 6 MiB. The limits of the gateway stay as they are. What was read is kept in memory until sign-out, as before.
+- A contact that is deleted in between starts the list again. One that the server leaves out without a word is treated as a fault, so that nobody seems deleted.
+- `tests/two_servers_check.py` sends the app's own requests to the real Radicale and DAV, with 36 photos of 500 KiB beside 290 other people: refused in one answer, complete in 4 parts, and every photo unchanged.
+- The unit tests were checked with six faults put in on purpose, and each was found. In Chromium, a refresh without changes sends no contact again.
+- Not tested: a slow network, a phone, and the Android app, which still reads everything in one answer of at most 16 MiB.

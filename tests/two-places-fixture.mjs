@@ -38,10 +38,12 @@ export async function start(){
   const s=state[name];state.requests.push([name,req.method,href,Buffer.from((req.headers.authorization||'').replace(/^Basic /,''),'base64').toString()]);
   if(s.down){res.writeHead(502).end();return;}
   if(req.headers.authorization!=='Basic '+Buffer.from(s.user+':'+s.password).toString('base64')){res.writeHead(401).end();return;}
-  if(req.method==='PROPFIND'){res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(s.books.map(([h,title,writable])=>answer(h,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>'+title+'</d:displayname><d:current-user-privilege-set><d:privilege><d:read/></d:privilege>'+(writable?'<d:privilege><d:write/></d:privilege>':'')+'</d:current-user-privilege-set>')).join('')));return;}
+  if(req.method==='PROPFIND'&&!s.books.some(([h])=>h===href)){res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(s.books.map(([h,title,writable])=>answer(h,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>'+title+'</d:displayname><d:current-user-privilege-set><d:privilege><d:read/></d:privilege>'+(writable?'<d:privilege><d:write/></d:privilege>':'')+'</d:current-user-privilege-set>')).join('')));return;}
   const book=s.books.find(([h])=>href.startsWith(h));
   if(!book){res.writeHead(403).end();return;}
-  if(req.method==='REPORT'){res.writeHead(207,{'Content-Type':'application/xml'}).end(multi([...s.cards].filter(([h])=>h.startsWith(href)).map(([h,c])=>answer(h,'<d:getetag>'+c.tag+'</d:getetag><c:address-data>'+xml(c.raw)+'</c:address-data>')).join('')));return;}
+  const kept=[...s.cards].filter(([h])=>h.startsWith(href));
+  if(req.method==='PROPFIND'){res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(answer(href,'<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype>')+kept.map(([h,c])=>answer(h,'<d:resourcetype/><d:getetag>'+c.tag+'</d:getetag><d:getcontentlength>'+Buffer.byteLength(c.raw)+'</d:getcontentlength>')).join('')));return;}
+  if(req.method==='REPORT'){const asked=[...body.matchAll(/<d:href>([^<]+)<\/d:href>/g)].map(m=>m[1]);res.writeHead(207,{'Content-Type':'application/xml'}).end(multi(kept.filter(([h])=>asked.includes(h)).map(([h,c])=>answer(h,'<d:getetag>'+c.tag+'</d:getetag><c:address-data>'+xml(c.raw)+'</c:address-data>')).join('')));return;}
   if(!book[2]||s.fail?.(req.method,href,body)){res.writeHead(book[2]?503:403).end();return;}
   const old=s.cards.get(href);
   if(old?req.headers['if-match']!==old.tag:req.headers['if-none-match']!=='*'){res.writeHead(412).end();return;}
