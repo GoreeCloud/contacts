@@ -20,6 +20,48 @@ ALL = (b'<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:car
 NEW_BOOK = (b'<d:mkcol xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:set><d:prop><d:resourcetype><d:collection/><c:addressbook/>'
             b'</d:resourcetype><d:displayname>Made here</d:displayname></d:prop></d:set></d:mkcol>')
 
+# One contact each, in the notations of phones and other apps. Everything is invented.
+PICTURE = base64.b64encode(b"\xff\xd8" + bytes(range(256)) * 3).decode()
+NOTATIONS = {
+    "plain": ["TEL;TYPE=CELL:3125550101", "EMAIL:a@example.com"],
+    "iPhone phone": ["TEL;type=CELL;type=VOICE;type=pref:3125550101"],
+    "iPhone email": ["EMAIL;type=INTERNET;type=HOME;type=pref:a@example.com"],
+    "iPhone own label": ["item1.TEL:3125550101", "item1.X-ABLabel:Boat"],
+    "iPhone address": ["item1.ADR;type=HOME;type=pref:;;1 Main St;Springfield;IL;62701;USA", "item1.X-ABADR:us"],
+    "iPhone website": ["item2.URL;type=pref:https://example.com/a,b", "item2.X-ABLabel:_$!<HomePage>!$_"],
+    "iPhone birthday without a year": ["BDAY;X-APPLE-OMIT-YEAR=1604:1604-03-08"],
+    "small letters": ["tel;type=home:3125550101"],
+    "quoted type": ['TEL;TYPE="HOME":3125550101'],
+    "note with a bare comma": ["NOTE:one, two"],
+    "note with every escape": ["NOTE:one\\, two\\; three\\nfour \\\\ five\\Nsix"],
+    "long note": ["NOTE:Zürich " + "long " * 60],
+    "organization": ["ORG:Acme\\, Inc.;Sales"],
+    "categories": ["CATEGORIES:Family,Friends"],
+    "unknown lines, twice the same": ["X-OTHER-APP;TYPE=a:keep", "X-OTHER-APP;TYPE=a:keep", "X-OTHER-APP;B=2;A=1:v"],
+    "unknown line with data": ['X-OTHER-APP:{"a":"b","c":1}'],
+    "photo": ["PHOTO;ENCODING=b;TYPE=JPEG:" + PICTURE],
+    "old photo": ["PHOTO;BASE64;TYPE=JPEG:" + PICTURE],
+    "vCard 4 phone": ['TEL;VALUE=uri;TYPE="voice,cell":tel:+1-312-555-0101', "EMAIL;PREF=1:a@example.com"],
+    "vCard 4 photo": ["PHOTO:data:image/jpeg;base64," + PICTURE],
+}
+# A complete copy counts. The same copy without one of its lines, or with one line changed, never does.
+JUDGE = r"""
+import {arrived} from "./web/src/places.js";
+import {parse,unfold,key} from "./web/src/cards.js";
+let s="";for await(const part of process.stdin.setEncoding("utf8"))s+=part;
+const wrong=[];let damaged=0;
+for(const [what,sent,got] of JSON.parse(s)){
+ if(!arrived(sent,[parse(got)]))wrong.push("refused although complete: "+what+"\n"+sent+"\n"+got);
+ const lines=unfold(got);
+ lines.forEach((line,i)=>{
+  if(["BEGIN","VERSION","UID","END"].includes(key(line)))return;
+  for(const bad of [[],[line+"x"]]){damaged++;if(arrived(sent,[parse([...lines.slice(0,i),...bad,...lines.slice(i+1)].join("\r\n")+"\r\n")]))wrong.push("accepted although damaged: "+what+": "+line.slice(0,80));}
+ });
+}
+if(wrong.length){console.error(wrong.join("\n"));process.exit(1);}
+console.log(damaged);
+"""
+
 DONE = (200, 201, 204)  # Each of these says that a change or a deletion was carried out.
 
 def card(uid, name, *lines):
@@ -190,28 +232,25 @@ def main():
                 assert "BDAY" in everyone(place, path.rsplit("/", 1)[0] + "/")[path][1]
             print("ok: both keep the link and lines of other apps, and refuse a change that is based on an old version")
 
-            # Transfer an actual server-normalized card to the other provider.
-            # A successful response alone must never authorize moving its source.
-            source = "/owen/family/fidelity.vcf"
-            target = "/owen/home/fidelity.vcf"
-            put("radicale", source, card("fidelity", "Fidelity Fixture",
-                "X-OTHER-APP;TYPE=a:opaque", "X-OTHER-APP;TYPE=b:second", "NOTE:long " * 1 + "text " * 30))
-            _, original = everyone("radicale", "/owen/family/")[source]
-            put("dav", target, original.encode())
-            _, copied = everyone("dav", "/owen/home/")[target]
-            proof = r"""
-import {arrived} from './web/src/places.js';
-import {parse} from './web/src/cards.js';
-const {original,copied}=JSON.parse(await new Promise(resolve=>{
- let s='';process.stdin.setEncoding('utf8');process.stdin.on('data',x=>s+=x);process.stdin.on('end',()=>resolve(s));
-}));
-if(!arrived(original,[parse(copied)])) process.exit(1);
-if(arrived(original,[parse(copied.replace(/X-OTHER-APP[^\r\n]*\r?\n/,'') )])) process.exit(2);
-"""
-            subprocess.run(["node", "--input-type=module", "-e", proof], cwd=HERE,
-                           input=json.dumps({"original": original, "copied": copied}).encode(), check=True)
-            print("ok: actual cross-provider copy retains opaque fields and missing opaque fields refuse confirmation")
-
+            # Moving someone: what one server gives back is stored on the other, read again, and judged by the app's own arrived().
+            # Only then may the app touch the original, so every notation that phones and other apps write has to come through, in both directions.
+            shelf, pairs = {"radicale": "/owen/family/", "dav": "/owen/home/"}, []
+            for n, (what, lines) in enumerate(NOTATIONS.items()):
+                for here, there in (("radicale", "dav"), ("dav", "radicale")):
+                    name = f"move-{n}-to-{there}"
+                    raw = card(name, "Move Test", *lines)
+                    put(here, f"{shelf[here]}{name}.vcf", raw.replace(b"VERSION:3.0", b"VERSION:4.0") if what.startswith("vCard 4") else raw)
+                    pairs.append([f"{what}, {here} to {there}", here, there, name])
+            stored = {place: everyone(place, shelf[place]) for place in shelf}
+            for pair in pairs:
+                what, here, there, name = pair
+                pair.append(stored[here][f"{shelf[here]}{name}.vcf"][1])
+                put(there, f"{shelf[there]}{name}.vcf", pair[4].encode())
+            stored = {place: everyone(place, shelf[place]) for place in shelf}
+            moves = [[what, sent, stored[there][f"{shelf[there]}{name}.vcf"][1]] for what, here, there, name, sent in pairs]
+            told = subprocess.run(["node", "--input-type=module", "-e", JUDGE], cwd=HERE, input=json.dumps(moves).encode(), capture_output=True)
+            assert told.returncode == 0, told.stderr.decode()[-2000:]
+            print(f"ok: {len(moves)} moves between the two servers arrive complete, and {told.stdout.decode().strip()} damaged copies are all refused")
 
             put("dav", "/owen/school/x.vcf", card("x", "Not Allowed"), want=403)
             put("dav", "/owen/anna~club/x.vcf", card("x", "Not Allowed"), want=403)
