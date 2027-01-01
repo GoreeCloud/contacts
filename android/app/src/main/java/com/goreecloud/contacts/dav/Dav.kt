@@ -51,8 +51,8 @@ class Dav(server:String,user:String,password:String) {
     private val dav="DAV:"
     private val carddav="urn:ietf:params:xml:ns:carddav"
     private fun prop(n:Element,ns:String,k:String)=DavSnapshot.children(n,ns,k).firstOrNull()
-    private fun xml(method:String,p:String,body:String):List<Pair<String,Element>> {
-        val data=req(method,p,body,mapOf("Depth" to "1"))
+    private fun xml(method:String,p:String,body:String,depth:String="1",gone:MutableSet<String>?=null):List<Pair<String,Element>> {
+        val data=req(method,p,body,mapOf("Depth" to depth))
         val f=DocumentBuilderFactory.newInstance();f.isNamespaceAware=true;f.isExpandEntityReferences=false
         val decoded=data.toString(Charsets.UTF_8)
         require(!decoded.contains('\u0000')&&!Regex("<!\\s*(DOCTYPE|ENTITY)",RegexOption.IGNORE_CASE).containsMatchIn(decoded)){"Unsupported XML declaration."}
@@ -60,7 +60,7 @@ class Dav(server:String,user:String,password:String) {
         builder.setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External entities forbidden") }
         val doc=builder.parse(org.xml.sax.InputSource(java.io.StringReader(decoded)))
         require(doc.documentElement.namespaceURI==dav&&doc.documentElement.localName=="multistatus"){"Invalid CardDAV multistatus."}
-        return DavSnapshot.rows(doc.documentElement,::path)
+        return DavSnapshot.rows(doc.documentElement,gone,::path)
     }
     fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>""").filter{prop(it.second,dav,"resourcetype")?.let{t->prop(t,carddav,"addressbook")}!=null}.map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?:DavAddress.readableName(it.first))}.sortedWith(compareBy({it.name.lowercase()},{it.href}))
     fun createBook(name:String):String {
@@ -70,12 +70,8 @@ class Dav(server:String,user:String,password:String) {
         req("MKCOL",p,"""<d:mkcol xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:set><d:prop><d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>$n</d:displayname></d:prop></d:set></d:mkcol>""")
         return p
     }
-    fun list(book:String)=xml("REPORT",book,"""<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><c:address-data/></d:prop><c:filter/></c:addressbook-query>""").map{(h,p)->
-        require(h.startsWith(book)&&h!=book){"Out-of-book response."}
-        val raw=prop(p,carddav,"address-data")?.textContent?:error("Incomplete contact response.")
-        val etag=prop(p,dav,"getetag")?.textContent?:error("Missing revision.")
-        Cards.parse(raw,h,etag)
-    }
+    private val reader=BookReader(::xml)
+    fun list(book:String):List<Card> = reader.list(book)
     private fun revision(old:Card,book:String){require(old.href.startsWith(book)&&old.etag.matches(Regex("\"[^\"\\r\\n]+\""))){"Missing safe revision."}}
     fun save(book:String,data:Card,old:Card?){
         if(old!=null)revision(old,book)
