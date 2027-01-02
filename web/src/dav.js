@@ -1,8 +1,5 @@
 import {parse} from './cards.js';
-import {readCard,assertImportNew,importPath} from './import.js';
-import {executeBatch} from './bulk.js';
 import {safePath,readableName} from './address.js';
-import {verifyGroup,groupConfirmed} from './group-recovery.js';
 const DAV='DAV:',CARD='urn:ietf:params:xml:ns:carddav';
 const children=(node,ns,k)=>Array.from(node.children).filter(e=>e.namespaceURI===ns&&e.localName===k);
 const prop=(node,ns,k)=>children(node,ns,k)[0];
@@ -53,7 +50,12 @@ export function parts(wanted){
 }
 const sizeOf=p=>{const v=prop(p,DAV,"getcontentlength")?.textContent??"";return /^[0-9]{1,10}$/.test(v)?Number(v):UNKNOWN_SIZE;};
 const escXml=s=>s.replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[x]));
-export class RevisionConflict extends Error {constructor(){super("Contact changed elsewhere. Refresh before editing.");this.name="RevisionConflict";}}
+export class RevisionConflict extends Error {constructor(){super("The contact changed in DAV.");this.name="RevisionConflict";}}
+// The password is wrong or was withdrawn. Nothing on this device is lost by that.
+export class SignedOut extends Error {constructor(){super("GoreeCloud DAV did not accept the sign-in. Check your username and device password.");this.name="SignedOut";}}
+// DAV understood and said no. Asking again would not help, so it is not repeated by itself.
+export class Refused extends Error {constructor(text){super(text);this.name="Refused";}}
+class Gone extends Error {}
 export function configuredOrigin(value) {
  const m=typeof value==="string"&&/^https:\/\/([A-Za-z0-9.-]{1,253})(?::([0-9]{1,5}))?\/?$/i.exec(value.trim());
  if(!m||!m[1].split(".").every(p=>/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(p))||!/[a-z]/i.test(m[1].split(".").at(-1)))throw Error("Enter the address of your GoreeCloud DAV, such as https://dav.example, without anything after it.");
@@ -63,27 +65,26 @@ export function configuredOrigin(value) {
 }
 // People type "contacts.example" more often than the full address. Only a missing scheme is added; http stays refused.
 export const typedOrigin=value=>{const v=String(value??"").trim();return configuredOrigin(!v||/^[a-z][a-z0-9+.-]*:\/\//i.test(v)?v:"https://"+v);};
-// The web app's own server names the one contacts server it works with, so nobody has to type it. An older one does not: null.
-export async function knownServer(ask=fetch){try{const r=await ask("/server.json",{cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(5000)});return r.ok?configuredOrigin((await r.json()).server):null;}catch{return null;}}
+// The web app's own server names the one contacts server it works with, so nobody has to type it. null when it does not say, undefined when it can't be asked.
+export async function knownServer(ask=fetch){let r;try{r=await ask("/server.json",{cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(5000)});}catch{return undefined;}try{return r.ok?configuredOrigin((await r.json()).server):null;}catch{return null;}}
 // The server, or the way to it, is silent. That says nothing about the contacts, so a list that was read before stays.
 export class NotAnswering extends Error {constructor(text){super(text);this.name="NotAnswering";}}
-// Browsers describe a lost connection in their own technical words. After a change, it may or may not have arrived.
-async function reach(change,...request){try{return await fetch(...request);}catch(e){throw new NotAnswering((e?.name==="TimeoutError"?"Contacts took too long to answer.":"Can't reach Contacts.")+(change?" Your change may not be saved. Check your connection, then refresh before you try again.":" Check your connection and try again."));}}
-const refused={502:"Contacts can't reach GoreeCloud DAV right now. Try again in a moment.",503:"Contacts is busy. Try again in a moment.",401:"Sign-in failed. Check credentials.",403:"The server refused this. If you are signing in, check that the server address is the one this web app is set up for."};
+// Browsers describe a lost connection in their own technical words.
+// lost: not even the way to the gateway works, so it is the connection and not DAV.
+async function reach(...request){try{return await fetch(...request);}catch(e){const late=e?.name==="TimeoutError";throw Object.assign(new NotAnswering((late?"Contacts took too long to answer.":"Can't reach Contacts.")+" Check your connection."),{lost:!late});}}
+const refused={502:"Contacts can't reach GoreeCloud DAV right now. Try again in a moment.",503:"Contacts is busy. Try again in a moment.",403:"GoreeCloud DAV does not allow this. If you are signing in, check that the address is the one this web app is set up for.",409:"GoreeCloud DAV already has this contact under another name.",413:"This contact is too large for GoreeCloud DAV. A smaller photo helps.",507:"Your space at GoreeCloud DAV is full."};
 // Servers list books in no fixed order. By name, the same book opens first every time.
 export const byName=(a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:"base",numeric:true})||(a.href<b.href?-1:1);
 export class Dav {
- constructor(server,user,password){this.read=new Map();this.origin=configuredOrigin(server);if(!/^[A-Za-z0-9_.-]{1,80}$/.test(user)||user==="."||user==="..")throw Error("Unsupported username.");this.root="/"+user+"/";this.auth="Basic "+btoa(String.fromCharCode(...new TextEncoder().encode(user+":"+password)));}
+ constructor(server,user,password){this.origin=configuredOrigin(server);if(!/^[A-Za-z0-9_.-]{1,80}$/.test(user)||user==="."||user==="..")throw Error("Unsupported username.");this.root="/"+user+"/";this.cut=new AbortController();this.auth="Basic "+btoa(String.fromCharCode(...new TextEncoder().encode(user+":"+password)));}
+ // Gives up what is under way, so that it can be asked again.
+ again(){this.cut.abort();this.cut=new AbortController();}
  path(h){return safePath(h,this.origin,this.root);}
- async req(method,path,body,headers={}){const r=await reach(!["PROPFIND","REPORT"].includes(method),"/dav"+this.path(path),{method,headers:{Authorization:this.auth,"X-GC-Contacts":"1",...headers,"X-GC-DAV-Origin":this.origin},body,cache:"no-store",redirect:"error",credentials:"omit",signal:AbortSignal.timeout(30000)});if(r.status===412)throw new RevisionConflict();if([502,503,504].includes(r.status))throw new NotAnswering(refused[r.status]||refused[502]);if(!r.ok)throw Error(refused[r.status]||"CardDAV request failed ("+r.status+").");return r;}
+ async req(method,path,body,headers={}){const r=await reach("/dav"+this.path(path),{method,headers:{Authorization:this.auth,"X-GC-Contacts":"1",...headers,"X-GC-DAV-Origin":this.origin},body,cache:"no-store",redirect:"error",credentials:"omit",signal:AbortSignal.any([AbortSignal.timeout(30000),this.cut.signal])});if(r.status===412)throw new RevisionConflict();if([502,503,504].includes(r.status))throw new NotAnswering(refused[r.status]||refused[502]);if(r.status===401)throw new SignedOut();if(r.status===404&&method==="DELETE")throw new Gone();if(!r.ok)throw [400,403,404,405,409,413,415,507].includes(r.status)?new Refused(refused[r.status]||"GoreeCloud DAV refused this ("+r.status+")."):new NotAnswering("GoreeCloud DAV could not do this ("+r.status+").");return r;}
  async xml(method,path,body,depth,gone=null){const r=await this.req(method,path,body,{"Content-Type":"application/xml; charset=utf-8",Depth:depth});if(r.status!==207)throw Error("Expected CardDAV multistatus.");const raw=await r.text();if(/<!\s*(DOCTYPE|ENTITY)/i.test(raw))throw Error("Unsupported XML declaration.");const x=new DOMParser().parseFromString(raw,"application/xml");if(x.querySelector("parsererror")||x.documentElement.namespaceURI!==DAV||x.documentElement.localName!=="multistatus")throw Error("Invalid CardDAV response.");return snapshotRows(x.documentElement,h=>this.path(h),gone);}
  async books(){return (await this.xml("PROPFIND",this.root,'<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/><d:current-user-privilege-set/></d:prop></d:propfind>',"1")).filter(x=>{const t=prop(x.p,DAV,"resourcetype");return t&&prop(t,CARD,"addressbook");}).map(x=>({href:x.href,name:prop(x.p,DAV,"displayname")?.textContent||readableName(x.href),writable:mayWrite(x.p)})).sort(byName);}
- // Contacts that were read before and still have the same version are not sent again. They are kept in memory only, and go with the sign-in.
- async list(book){
-  for(let attempt=0;attempt<3;attempt++){const cards=await this.readOnce(book);if(cards)return cards;}
-  throw Error("This address book keeps changing. Try again in a moment.");
- }
- async readOnce(book){
+ // The version and the size of every contact in one address book.
+ async versions(book){
   const now=new Map();
   for(const x of await this.xml("PROPFIND",book,VERSIONS,"1")){
    if(x.href===book)continue;
@@ -91,25 +92,24 @@ export class Dav {
    if(!etag||!x.href.startsWith(book))throw Error("Incomplete or out-of-book contact response.");
    now.set(x.href,{etag,size:sizeOf(x.p)});
   }
-  const before=this.read.get(book)??new Map(),held=new Map([...now].filter(([h,v])=>before.get(h)?.etag===v.etag).map(([h])=>[h,before.get(h)]));
-  for(const part of parts([...now].filter(([h])=>!held.has(h)).map(([href,v])=>({href,size:v.size})))){
-   const asked=new Set(part),gone=new Set();
+  return now;
+ }
+ // The contacts themselves, part by part. Each part is a map of address to {href, raw, etag}, or to null for one that was deleted in between.
+ // One that is left out in silence is a fault and never counts as deleted.
+ async *cards(wanted){
+  const books=new Map();for(const w of wanted){const b=w.href.slice(0,w.href.lastIndexOf("/")+1);books.set(b,[...(books.get(b)||[]),w]);}
+  for(const [book,list] of books)for(const part of parts(list)){
+   const asked=new Set(part),gone=new Set(),found=new Map();
    for(const x of await this.xml("REPORT",book,these(part),"0",gone)){
     const raw=prop(x.p,CARD,"address-data")?.textContent,etag=prop(x.p,DAV,"getetag")?.textContent;
     if(!raw||!etag||!asked.delete(x.href))throw Error("Incomplete or out-of-book contact response.");
-    held.set(x.href,{...parse(raw),href:x.href,etag});
+    parse(raw);found.set(x.href,{href:x.href,raw,etag});
    }
-   // Every contact that was asked for has to be answered. One that was deleted in between starts the list again; one that is left out in silence is a fault.
-   if([...asked].some(h=>!gone.has(h)))throw Error("Incomplete or out-of-book contact response.");
-   if(gone.size){this.read.set(book,held);return null;}
+   for(const h of asked){if(!gone.has(h))throw Error("Incomplete or out-of-book contact response.");found.set(h,null);}
+   yield found;
   }
-  const cards=new Map([...now.keys()].map(h=>[h,held.get(h)]));
-  this.read.set(book,cards);
-  return [...cards.values()].map(c=>({...c}));
  }
- async save(book,raw,old){const href=old?.href||book+crypto.randomUUID()+".vcf";if(!href.startsWith(book)||old&&!/^"[^"\r\n]+"$/.test(old.etag))throw Error("Missing safe revision.");await this.req("PUT",href,raw,{"Content-Type":"text/vcard; charset=utf-8",...(old?{"If-Match":old.etag}:{"If-None-Match":"*"})});}
- async importCard(book,card){const validated=readCard(new TextEncoder().encode(card.raw));const fresh=await this.list(book);assertImportNew(validated,fresh);await this.req("PUT",await importPath(book,validated.uid),validated.raw,{"Content-Type":"text/vcard; charset=utf-8","If-None-Match":"*"});}
- async importBatch(book,cards){const existing=await this.list(book);return executeBatch(cards,existing,async card=>this.req("PUT",await importPath(book,card.uid),card.raw,{"Content-Type":"text/vcard; charset=utf-8","If-None-Match":"*"}));}
- async restoreGroup(book,plan){const group=verifyGroup(plan,await this.list(book));await this.req("PUT",await importPath(book,group.uid),group.raw,{"Content-Type":"text/vcard; charset=utf-8","If-None-Match":"*"});if(!groupConfirmed(group,await this.list(book)))throw Error("CardDAV group creation unconfirmed. Refresh before retrying.");}
- async remove(book,old){if(!old.href.startsWith(book)||!/^"[^"\r\n]+"$/.test(old.etag))throw Error("Missing safe revision.");await this.req("DELETE",old.href,undefined,{"If-Match":old.etag});}
+ // Without a version the contact must be new to DAV. With one, DAV refuses when it has another.
+ async write(href,raw,etag){if(etag!==null&&!/^"[^"\r\n]+"$/.test(etag))throw Error("Missing safe revision.");await this.req("PUT",href,raw,{"Content-Type":"text/vcard; charset=utf-8",...(etag?{"If-Match":etag}:{"If-None-Match":"*"})});}
+ async remove(href,etag){if(!/^"[^"\r\n]+"$/.test(etag))throw Error("Missing safe revision.");try{await this.req("DELETE",href,undefined,{"If-Match":etag});}catch(e){if(!(e instanceof Gone))throw e;}}
 }

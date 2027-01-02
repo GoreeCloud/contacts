@@ -1,9 +1,5 @@
-// The letter tabs, where a new contact goes, and the account at GoreeCloud DAV. The parent owns every read and every write.
+// The letter tabs, where a new contact goes, and signing in to GoreeCloud DAV. The parent owns every read and every write.
 import React,{useState as S,useLayoutEffect,useRef} from "react";
-import {Icon,IconButton} from "./ui.jsx";
-import {Switch} from "./editor.jsx";
-import {bookOf} from "./book.js";
-import {shortRead} from "./read-status.js";
 
 // The thumb index of an address book. Neighbouring letters share a tab when the window is too low for one each, so a tab is never too small to hit.
 export function LetterTabs({jumps,current,onJump}){
@@ -26,16 +22,9 @@ export function SaveIn({value,books,busy,onChange}){
 }
 
 // Signing in to DAV. The password goes from the form to its own server and is forgotten by the page.
-export function SignInForm({server,busy,ask,onLogin}){
+export function SignInForm({server,user,busy,ask,children,onLogin}){
  return <form className="login" onSubmit={e=>{e.preventDefault();const form=e.currentTarget,data=new FormData(form);onLogin(ask?data.get("server"):server,data.get("username"),data.get("password"),()=>{form.elements.password.value="";});}}>
   {ask&&<label>DAV address<input name="server" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} maxLength={300} placeholder="dav.example" required/></label>}
-  <div className="field-grid"><label>Username<input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required/></label><label>Device password<input name="password" type="password" autoComplete="current-password" required/></label></div>
+  <div className="field-grid"><label>Username<input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} defaultValue={user} readOnly={!!user} required/></label><label>Device password<input name="password" type="password" autoComplete="current-password" required/></label></div>{children}
   <button className="primary" disabled={busy}>Sign in</button></form>;
-}
-
-export function DavSettings({link,data,hidden,busy,onHide,onRefresh}){
- const ready=data.read.phase==="ready";
- return <section className="server" aria-label="GoreeCloud DAV"><div className="server-head"><img className="mark" src="/assets/mark-dav.svg" alt=""/><div><h3>GoreeCloud DAV</h3><p>{link.client.origin.slice(8)+", signed in as "+link.user}</p></div><span className={"state "+(ready?"good":"bad")}><Icon name={ready?"check":"refresh-cw"}/>{shortRead(data.read).replace("Updated","Up to date,")}</span>
-   <IconButton icon="refresh-cw" label="Refresh address books" disabled={busy} onClick={onRefresh}/></div>
-   <ul>{data.books.map(b=>{const n=data.cards.filter(c=>!c.group&&!c.trashed&&bookOf(c)===b.href).length;return <li key={b.href}><Icon name="contacts"/><Switch label={<>{b.name} <small>{n===1?"1 person":n+" people"}{!b.writable&&", read only"}</small></>} checked={!hidden.includes(b.href)} disabled={busy} onChange={e=>onHide(b.href,!e.target.checked)}/></li>;})}{!data.books.length&&<li className="nothing">No address book here yet. Add one in DAV.</li>}</ul></section>;
 }

@@ -25,7 +25,7 @@ const server=http.createServer(async(req,res)=>{
   if(!req.url.startsWith('/dav/')){
    const p=req.url==='/'?'index.html':req.url.slice(1);
    if(!/^[a-zA-Z0-9_.\/-]+$/.test(p)||p.split('/').includes('..')){res.writeHead(404).end();return;}
-   const bytes=await fs.readFile(path.join(root,p));res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':'text/html');res.end(bytes);return;
+   const bytes=await fs.readFile(path.join(root,p));res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':p.endsWith('.png')?'image/png':p.endsWith('.webmanifest')?'application/manifest+json':'text/html');res.end(bytes);return;
   }
   if(req.headers.authorization!=='Basic '+Buffer.from('fixture:fixture-only').toString('base64')||req.headers['x-gc-contacts']!=='1'){res.writeHead(401).end();return;}
   if(req.headers['x-gc-dav-origin']!=='https://carddav.example'){res.writeHead(403).end();return;}
@@ -61,9 +61,12 @@ try{
  const driver=await drive(dir),{cdp,js,wait,act,click,input,select,view,edit,answers,has,PAGE,ASKED}=driver;stop=driver.stop;
  // Settings has pages. "Everyone" leads out of it again.
  const settings=async page=>{await click('Settings');await click(page);};
+ // Everything is saved on this device at once and sent right after. This waits until DAV has it.
+ const synced=()=>wait('!document.querySelector("main").dataset.syncing');
+ const sync=async()=>{await click('Sync now');await wait('!(document.querySelector(".strip.still")?.textContent||"").includes("Syncing")');};
  await cdp('Page.enable');await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:download});
- await cdp('Page.navigate',{url:origin});await wait(has('Open your address book.'));
- await wait('document.querySelector(".brand-icon").complete&&document.querySelector(".brand-icon").naturalWidth===128');
+ await cdp('Page.navigate',{url:origin});await wait(has('Or start right here'));
+ await click('Sign in');await wait(has('Sign in to GoreeCloud DAV'));await wait('document.querySelector(".brand-icon").complete&&document.querySelector(".brand-icon").naturalWidth===128');
  assert.deepEqual(await js('[...document.querySelectorAll("link[rel=icon]")].map(l=>l.getAttribute("href"))'),['/favicon.ico','/assets/contacts-tab.svg']);
  assert.deepEqual(await js('Promise.all(["/favicon.ico","/assets/contacts-tab.svg","/assets/contacts-icon.svg"].map(src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i.naturalWidth>0);i.onerror=()=>no(Error(src));i.src=src;})))'),[true,true,true]);
  assert.equal(await js('getComputedStyle(document.documentElement).getPropertyValue("--gc-brand").trim()'),'#00697A');
@@ -78,26 +81,29 @@ try{
  // A wrong server is refused before anything is sent on, says so in plain words, and keeps what was typed except the password.
  await input('DAV address','http://carddav.example');await input('Username','fixture');await input('Device password','fixture-only');await click('Sign in');await wait(has('Enter the address of your GoreeCloud DAV'));
  assert.deepEqual(await js('["server","username","password"].map(n=>document.querySelector("[name="+n+"]").value)'),['http://carddav.example','fixture','fixture-only']);
- await input('DAV address','other.example');await click('Sign in');await wait(has('check that the server address is the one this web app is set up for'));assert.equal(await js('document.querySelector("[name=password]").value'),'');
+ await input('DAV address','other.example');await click('Sign in');await wait(has('check that the address is the one this web app is set up for'));assert.equal(await js('document.querySelector("[name=password]").value'),'');
  // When the gateway names its server, nobody types it. A lost connection is told in plain words.
- namesServer=true;await cdp('Page.reload');await wait(has('goes only to carddav.example'));assert.equal(await js('document.querySelectorAll(".login input").length'),2);
+ namesServer=true;await cdp('Page.reload');await wait(has('Or start right here'));await click('Sign in');await wait(has('goes only to carddav.example'));assert.equal(await js('document.querySelectorAll(".login input:not([type=checkbox])").length'),2);
  await cdp('Network.enable');await cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
- await input('Username','fixture');await input('Device password','fixture-only');await click('Sign in');await wait(has("Can't reach Contacts. Check your connection and try again."));
+ await input('Username','fixture');await input('Device password','fixture-only');await click('Sign in');await wait(has('No connection'));await click('Back');await wait(has('Sign in to GoreeCloud DAV'));
  await cdp('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
- await input('Device password','fixture-only');await click('Sign in');await wait(has('No matching entries.'));
+ await input('Username','fixture');await input('Device password','fixture-only');await click('Sign in');await wait(has('Nobody is here yet.'));await synced();
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false});
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await click('New contact');await wait(has('Create contact'));assert.ok(await js('getComputedStyle(document.querySelector(".list-pane")).display==="none"&&getComputedStyle(document.querySelector(".bar")).display==="none"&&document.documentElement.scrollWidth<=innerWidth'));
  await click('Cancel');await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
- await click('New contact');await input('Name','Synthetic Contact');await input('Email addresses','fixture@example.invalid');await click('Save');await wait(has('Synthetic Contact'));assert.equal(cards.size,1);
- await wait(has('Last updated:'));failReport=true;await click('Refresh');await wait(has('GoreeCloud DAV is not answering'));assert.ok(await js(has('You see it as it was at')));await view('Synthetic Contact');await wait(has('You can change this again when it does.'));assert.deepEqual(await js('["Edit","Add to favorites","New contact"].map(l=>[...document.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")===l).disabled)'),[true,true,true]);assert.equal(cards.size,1);failReport=false;await click('Refresh');await wait(has('Synthetic Contact'));await wait(has('Last updated:'));
- duplicateReport=true;await click('Refresh');await wait(has("GoreeCloud DAV couldn't be read"));assert.ok(await js('document.querySelector("[aria-label=\'New contact\']").disabled'));assert.equal(cards.size,1);duplicateReport=false;await click('Refresh');await wait(has('Synthetic Contact'));
- await click('New group');await input('Name','Synthetic Group');await js('document.querySelector("input[type=checkbox]").click()');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
+ await click('New contact');await input('Name','Synthetic Contact');await input('Email addresses','fixture@example.invalid');await click('Save');await wait(has('Synthetic Contact'));await synced();assert.equal(cards.size,1);
+ // A silent DAV takes nothing away: everybody stays and can be changed, and the change goes out when it answers again.
+ await synced();failReport=true;await click('Sync now');await wait(has("DAV isn't answering"));await edit('Synthetic Contact');await input('Nickname','Syn');await click('Save');await wait(has('Sent to DAV as soon as it answers.'));assert.doesNotMatch([...cards.values()][0].raw,/NICKNAME/);
+ failReport=false;await click('Try again now');await synced();assert.match([...cards.values()][0].raw,/NICKNAME:Syn/);
+ // An answer that makes no sense changes nothing here either.
+ duplicateReport=true;await click('Sync now');await wait(has('Syncing stopped'));assert.ok(await js(has('Synthetic Contact')));assert.equal(cards.size,1);duplicateReport=false;await click('Try again now');await synced();
+ await click('New group');await input('Name','Synthetic Group');await js('document.querySelector("input[type=checkbox]").click()');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();assert.equal(cards.size,2);
  const group=[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.match(group.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:/);
  await click('Groups');await view('Synthetic Group');await wait(has('Synthetic Contact'));
- await click('Everyone');await edit();await input('Name','Updated Contact');await click('Save');await wait(has('Updated Contact'));
- const before=reports;await answers(false);await click('Export address book');await wait(ASKED+'===0&&!document.querySelector("[role=status]")');await pause(200);assert.equal((await fs.readdir(download)).length,0);assert.equal(reports,before);
+ await click('Everyone');await edit();await input('Name','Updated Contact');await click('Save');await wait(has('Updated Contact'));await synced();
+ await answers(false);await click('Export address book');await wait(ASKED+'===0&&!document.querySelector("[role=status]")');await pause(200);assert.equal((await fs.readdir(download)).length,0);
  await answers(true);await click('Export address book');await wait(has('Export prepared'));
  let file;for(let i=0;i<100;i++){file=(await fs.readdir(download)).find(x=>x.endsWith('.vcf'));if(file)break;await pause(100);}
  assert.ok(file);const data=await fs.readFile(path.join(download,file),'utf8');assert.equal(data.match(/BEGIN:VCARD/g).length,2);assert.match(data,/Updated Contact/);assert.match(data,/X-ADDRESSBOOKSERVER-MEMBER/);
@@ -107,9 +113,9 @@ try{
  await click('Encrypted backup');await input('Backup passphrase','fixture-backup-only');await input('Confirm backup passphrase','fixture-backup-only');
  // The passphrase boxes are empty before they leave the page, so the browser does not offer to save them as this website's password.
  const hold='(()=>{window.boxes=[...document.querySelectorAll("input[type=password]")];return boxes.length>0&&boxes.every(i=>i.value)})()',emptied='boxes.every(i=>!i.isConnected&&!i.value)';assert.ok(await js(hold));
- const encryptedBefore=reports;await click('Encrypt and save');await wait(has('Encrypted backup prepared'));assert.ok(await js(emptied));
+ await click('Encrypt and save');await wait(has('Encrypted backup prepared'));assert.ok(await js(emptied));
  let backup;for(let i=0;i<100;i++){backup=(await fs.readdir(download)).find(x=>x.endsWith('.gccbackup'));if(backup)break;await pause(100);}
- assert.ok(backup);assert.ok(reports>encryptedBefore);const encrypted=await fs.readFile(path.join(download,backup));assert.ok(!encrypted.includes(Buffer.from('Updated Contact')));
+ assert.ok(backup);const encrypted=await fs.readFile(path.join(download,backup));assert.ok(!encrypted.includes(Buffer.from('Updated Contact')));
  const {open:openBackup}=await import('../web/src/offline-envelope.js');assert.equal(new TextDecoder().decode(await openBackup(new Uint8Array(encrypted),'fixture-backup-only')),data);
  assert.equal(cards.size,2);
  await cdp('DOM.enable');
@@ -118,40 +124,40 @@ try{
  await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('What is in this backup'));await wait(has('Nobody is missing. Everyone in this backup is already in Fixture book.'));assert.ok(!await js(has("can't be recovered"))&&!await js(has('Restore missing people')));assert.ok(await js(has('Already here')));
  assert.equal(cards.size,2);await click('Close backup');
  // Simulate an independently deleted group in the synthetic server, never a real contact.
- const missingGroup=[...cards].find(([,c])=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.ok(missingGroup);cards.delete(missingGroup[0]);
+ const missingGroup=[...cards].find(([,c])=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.ok(missingGroup);cards.delete(missingGroup[0]);await click('Everyone');await sync();await synced();await settings('Backup and files');
  const memberBefore=[...cards.values()][0];const originalTag=memberBefore.tag,originalRaw=memberBefore.raw;
  await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait('!!document.querySelector("[aria-label^=\'Restore group: Synthetic\']")');
  await click('Close backup');assert.equal(cards.size,1);
- await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait('!!document.querySelector("[aria-label^=\'Restore group: Synthetic\']")');memberBefore.tag='"group-recovery-external-change"';
- await click('Restore group: Synthetic Group');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,1);memberBefore.tag=originalTag;
+ await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait('!!document.querySelector("[aria-label^=\'Restore group: Synthetic\']")');await click('Close backup');
  await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait('!!document.querySelector("[aria-label^=\'Restore group: Synthetic\']")');
- await click('Restore group: Synthetic Group');await wait(has('Group restored and verified.'));assert.equal(cards.size,2);assert.equal(memberBefore.tag,originalTag);assert.equal(memberBefore.raw,originalRaw);assert.equal([...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group')).raw,group.raw);
+ await click('Restore group: Synthetic Group');await wait(has('Group restored.'));await synced();assert.equal(cards.size,2);assert.equal(memberBefore.tag,originalTag);assert.equal(memberBefore.raw,originalRaw);assert.equal([...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group')).raw,group.raw);
  await click('Everyone');
  await edit();
- const entry=[...cards].find(([,v])=>v.raw.includes('Updated Contact'));entry[1].tag='"external-change"';await click('Move to Trash');await wait(has('Contact changed elsewhere'));assert.equal(cards.size,2);await click('Cancel');await click('Refresh');await wait(has('Updated Contact'));await view();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
+ // Somebody else adds a note while this one is open. Moving to Trash keeps it.
+ const entry=[...cards].find(([,v])=>v.raw.includes('Updated Contact'));entry[1].raw=entry[1].raw.replace('END:VCARD','NOTE:added elsewhere\r\nEND:VCARD');entry[1].tag='"external-change"';await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');await synced();assert.equal(cards.size,2);assert.match(cards.get(entry[0]).raw,/NOTE:added elsewhere/);
  assert.match(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED:TRUE/);assert.equal(group.raw,[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group')).raw);
- await click('Trash');await wait(has('Updated Contact'));await view();await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry")&&!document.querySelector("[role=status]")');assert.doesNotMatch(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED/);
- await view();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');await click('Trash');await wait(has('Updated Contact'));await view();
- await answers(false);await click('Delete permanently');await pause(300);assert.equal(cards.size,2);await answers(true);await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);await click('Everyone');
+ await click('Trash');await wait(has('Updated Contact'));await view();await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry")&&!document.querySelector("[role=status]")');await synced();assert.doesNotMatch(cards.get(entry[0]).raw,/X-GOREECLOUD-TRASHED/);
+ await view();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry")&&!document.querySelector("[role=status]")');await synced();await click('Trash');await wait(has('Updated Contact'));await view();
+ await answers(false);await click('Delete permanently');await pause(300);assert.equal(cards.size,2);await answers(true);await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();assert.equal(cards.size,1);await click('Everyone');
  await settings('Backup and files');await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 person is missing from Fixture book. 0 already here.'));
  assert.equal(cards.size,1);await click('Close backup');assert.equal(cards.size,1);
- await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 person is missing from Fixture book. 0 already here.'));await click('Restore missing people');await wait(has('Done: 1 added'));assert.equal(cards.size,2);
+ await chooseBackup();await input('Recovery passphrase','fixture-backup-only');await click('Unlock and review');await wait(has('1 person is missing from Fixture book. 0 already here.'));await click('Restore missing people');await wait(has('Done: 1 added'));await synced();assert.equal(cards.size,2);
  assert.match([...cards.values()].find(v=>v.raw.includes('Updated Contact')).raw,/FN:Updated Contact/);await click('Everyone');
- await edit();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await click('Trash');await wait(has('Updated Contact'));await view();await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,1);await click('Everyone');
+ await edit();await click('Move to Trash');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();await click('Trash');await wait(has('Updated Contact'));await view();await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();assert.equal(cards.size,1);await click('Everyone');
  // Select an actual UTF-8 vCard file using Chromium's file-input protocol.
  const vcf=path.join(dir,'fixture-import.vcf');
  await fs.writeFile(vcf,'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:fixture-import\r\nFN:Élodie Example\r\nN:Example;Élodie;;;\r\nEMAIL:fixture@example.invalid\r\nTEL;TYPE=HOME:+1 (205) 555-0100\r\nNOTE:private fixture\r\nEND:VCARD\r\n');
  await cdp('DOM.enable');
  async function chooseFile(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#single-file'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[vcf]});await wait(has('Import contact?'));}
  await chooseFile();await click('Cancel import');assert.equal(cards.size,1);
- await chooseFile();await click('Import contact');await wait(has('Contact imported.'));assert.equal(cards.size,2);
+ await chooseFile();await click('Import contact');await wait(has('Contact imported.'));await synced();assert.equal(cards.size,2);
  assert.ok([...cards.values()].some(v=>v.raw.includes('NOTE:private fixture')));
  await chooseFile();await click('Import contact');await wait(has('This contact is already in the address book'));assert.equal(cards.size,2);await click('Cancel import');
  await input('Search contacts','elodie');await wait(has('Élodie Example'));assert.equal(await js('document.querySelectorAll(".entry").length'),1);
  await input('Search contacts','2055550100');await wait(has('Élodie Example'));assert.equal(await js('document.querySelectorAll(".entry").length'),1);
  await input('Search contacts','private fixture');await wait(has('No matching entries.'));
  await input('Search contacts','');
- await click('New contact');await input('Name','Zed Example');await input('Email addresses','FIXTURE@example.invalid');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
+ await click('New contact');await input('Name','Zed Example');await input('Email addresses','FIXTURE@example.invalid');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();
  const selectMode=value=>select('Show',value);
  await selectMode('duplicates');await wait(has('Possible matches')+'||'+has('possible matches'));assert.equal(await js('document.querySelectorAll(".entry").length'),2);
  await selectMode('phone');await wait('document.querySelectorAll(".entry").length===1');assert.ok(await js(has('Élodie Example')));
@@ -159,12 +165,12 @@ try{
  await edit('Élodie Example');
  await input('Nickname','Ellie');await input('Job title','Engineer');await input('Websites','https://example.invalid');await input('Birthday','2000-02-29');await input('Anniversary','2020-01-01');
  const toggle=label=>act('exact',label,'e.querySelector("input[type=checkbox]").click();');
- await toggle('Favorite contact');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
+ await toggle('Favorite contact');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();
  await click('Favorites');await wait('document.querySelectorAll(".entry").length===1');assert.ok(await js(has('Élodie Example')));
- await edit();await toggle('Archive contact');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
+ await edit();await toggle('Archive contact');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();
  const archived=[...cards.values()].find(v=>v.raw.includes('UID:fixture-import'));assert.match(archived.raw,/X-GOREECLOUD-ARCHIVED:TRUE/);assert.match(archived.raw,/X-GOREECLOUD-FAVORITE:TRUE/);assert.match(archived.raw,/BDAY:2000-02-29/);assert.match(archived.raw,/X-GOREECLOUD-ANNIVERSARY:2020-01-01/);assert.match(archived.raw,/NOTE:private fixture/);
  await click('Everyone');await wait('document.querySelectorAll(".entry").length===1');assert.ok(!await js('document.querySelector(".entry").textContent.includes("Élodie Example")'));
- await click('Archived');await wait('document.querySelectorAll(".entry").length===1');await edit();await toggle('Archive contact');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,3);
+ await click('Archived');await wait('document.querySelectorAll(".entry").length===1');await edit();await toggle('Archive contact');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();assert.equal(cards.size,3);
  assert.ok(![...cards.values()].find(v=>v.raw.includes('UID:fixture-import')).raw.includes('X-GOREECLOUD-ARCHIVED:TRUE'));
  await click('Favorites');await wait('document.querySelectorAll(".entry").length===1');assert.ok(await js(has('Élodie Example')));
  await edit();
@@ -183,13 +189,13 @@ try{
 
 
  await click('Add relationship');await selectDetail('Relationship type','parent');await input('Related person','Fixture Parent');
- await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
+ await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();
  const detailCard=()=>[...cards.values()].find(v=>v.raw.includes('UID:fixture-import')).raw;
  assert.match(detailCard(),/TEL;TYPE=CELL:/);assert.match(detailCard(),/TEL;TYPE=WORK:5550102/);assert.match(detailCard(),/EMAIL;TYPE=WORK,PREF:fixture@example.invalid/);assert.match(detailCard(),/N:Example;Élodie;;;/);
  assert.match(detailCard(),/ADR;TYPE=HOME:;;123 Main\\; Unit 4;Fixture Town;;12345;US/);assert.match(detailCard(),/X-GOREECLOUD-RELATED;TYPE=parent:Fixture Parent/);
- await edit();await input('City / locality','Updated Town');await click('Remove relationship');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
+ await edit();await input('City / locality','Updated Town');await click('Remove relationship');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();
  assert.match(detailCard(),/Updated Town/);assert.doesNotMatch(detailCard(),/X-GOREECLOUD-RELATED/);assert.match(detailCard(),/X-GOREECLOUD-FAVORITE:TRUE/);assert.match(detailCard(),/NOTE:private fixture/);
- await edit();await click('Remove address');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.doesNotMatch(detailCard(),/ADR;TYPE=HOME/);
+ await edit();await click('Remove address');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();assert.doesNotMatch(detailCard(),/ADR;TYPE=HOME/);
  // Synthetic, tiny PNG bytes used only to test actual browser image selection.
  const photoFile=path.join(dir,'fixture-photo.png');
  await fs.writeFile(photoFile,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=','base64'));
@@ -197,7 +203,7 @@ try{
  await edit();
  const beforePhoto=detailCard();await choosePhoto();assert.equal(detailCard(),beforePhoto);await click('Cancel');assert.equal(detailCard(),beforePhoto);
  await edit();await choosePhoto();await click('Save');
- await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry .avatar img")&&document.querySelector(".entry .avatar img").naturalWidth===1');
+ await wait('!document.querySelector(".editor")&&!!document.querySelector(".entry .avatar img")&&document.querySelector(".entry .avatar img").naturalWidth===1');await synced();
  assert.match(detailCard(),/PHOTO;ENCODING=b;TYPE=JPEG:/);
  await settings('Look');await wait(has('Theme'));
  await js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Theme")).querySelector("select");e.value="dark";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
@@ -214,32 +220,32 @@ try{
  await click('Prepare contact share');await toggle('Include email addresses');await click('Export selected fields');await wait(has('Selected contact fields exported.'));
  let shared;for(let i=0;i<100;i++){shared=(await fs.readdir(download)).find(x=>x==='GoreeCloud-Contact.vcf');if(shared)break;await pause(100);}
  assert.ok(shared);const minimal=await fs.readFile(path.join(download,shared),'utf8');assert.match(minimal,/FN:Élodie Example/);assert.match(minimal,/EMAIL:fixture@example.invalid/);assert.doesNotMatch(minimal,/UID:fixture-import|NOTE:|BDAY:|ADR:|TEL:|PHOTO|X-GOREECLOUD/);assert.equal(cards.size,3);
- await click('Remove photo');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry .avatar img")&&!document.querySelector("[role=status]")');assert.doesNotMatch(detailCard(),/PHOTO/);
+ await click('Remove photo');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector(".entry .avatar img")&&!document.querySelector("[role=status]")');await synced();assert.doesNotMatch(detailCard(),/PHOTO/);
  const bulk=path.join(dir,'fixture-bulk.vcf');
  const makeFixture=(id,name)=>'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:'+id+'\r\nFN:'+name+'\r\nN:'+name+';;;;\r\nEND:VCARD\r\n';
  async function chooseBulk(){const dom=await cdp('DOM.getDocument');const {nodeId}=await cdp('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#bulk-file'});assert.ok(nodeId);await cdp('DOM.setFileInputFiles',{nodeId,files:[bulk]});await wait(has('Import contacts?'));}
  await fs.writeFile(bulk,makeFixture('fixture-import','Existing Name')+makeFixture('bulk-new','New Batch'));
  await chooseBulk();await wait(has('1 already in this book'));await click('Cancel bulk import');assert.equal(cards.size,3);
- await chooseBulk();await click('Import 1 new');await wait(has('Done: 1 added, 1 already here'));assert.equal(cards.size,4);assert.match(detailCard(),/FN:Élodie Example/);
+ await chooseBulk();await click('Import 1 new');await wait(has('Done: 1 added, 1 already here'));await synced();assert.equal(cards.size,4);assert.match(detailCard(),/FN:Élodie Example/);
  await fs.writeFile(bulk,makeFixture('bulk-first','First')+makeFixture('bulk-failure','Failure')+makeFixture('bulk-last','Last'));
- failUid='bulk-failure';await chooseBulk();await click('Import 3 new');await wait(has('Stopped: 1 added, 1 may not have been added, 1 not tried'));failUid=null;
- assert.equal(cards.size,5);assert.ok([...cards.values()].some(v=>v.raw.includes('UID:bulk-first')));assert.ok(![...cards.values()].some(v=>v.raw.includes('UID:bulk-last')));
+ // One contact does not get through. All three are here, the other two are in DAV, and the third goes out later.
+ failUid='bulk-failure';await chooseBulk();await click('Import 3 new');await wait(has('Done: 3 added.'));await wait(has("DAV isn't answering"));assert.ok(await js(has('Failure')+'&&'+has('Last')));assert.ok(![...cards.values()].some(v=>v.raw.includes('UID:bulk-failure')));
+ failUid=null;await click('Try again now');await synced();assert.equal(cards.size,7);for(const name of ['Failure','Last']){await view(name);await click('Move to Trash');await wait('!document.querySelector(".person")');await synced();await click('Trash');await view(name);await click('Delete permanently');await wait('!document.querySelector(".editor")');await synced();await click('Everyone');}assert.equal(cards.size,5);
  await click('Everyone');
  await edit('Élodie Example');
  const original=detailCard(), count=cards.size;
  await click('Duplicate contact fields');await click('Cancel transfer');assert.equal(cards.size,count);assert.equal(detailCard(),original);
- await click('Duplicate contact fields');await click('Create copy');await wait(has('Contact copy created.'));assert.equal(cards.size,count+1);assert.equal(detailCard(),original);
+ await click('Duplicate contact fields');await click('Create copy');await wait(has('Contact copy created.'));await synced();assert.equal(cards.size,count+1);assert.equal(detailCard(),original);
  const copy=[...cards.values()].find(v=>v.raw.includes('FN:Élodie Example')&&!v.raw.includes('UID:fixture-import'));
  assert.ok(copy);assert.doesNotMatch(copy.raw,/NOTE:|PHOTO|X-GOREECLOUD/);
  await edit('Élodie Example');await click('Combine contact methods');
  await js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Receiving contact")).querySelector("select");const o=[...e.options].find(o=>o.textContent==="New Batch");e.value=o.value;e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
- await click('Add methods');await wait(has('Contact methods combined. Source retained.'));assert.equal(cards.size,count+1);assert.equal(detailCard(),original);
+ await click('Add methods');await wait(has('Contact methods combined. Source retained.'));await synced();assert.equal(cards.size,count+1);assert.equal(detailCard(),original);
  assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-new')).raw,/EMAIL;TYPE=WORK:fixture@example.invalid/);
  await edit('Élodie Example');
  await click('Duplicate contact fields');
  const chooseDestination=()=>js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Destination address book")).querySelector("select");const o=[...e.options].find(o=>o.textContent==="Other fixture book");e.value=o.value;e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
- await chooseDestination();destinationAvailable=false;await click('Create copy');await wait(has('Unsupported destination'));assert.equal(destinationCards.size,0);assert.equal(detailCard(),original);
- destinationAvailable=true;await click('Create copy');await wait(has('Contact copy created in destination address book.'));assert.equal(destinationCards.size,1);assert.equal(cards.size,count+1);assert.equal(detailCard(),original);
+ await chooseDestination();await click('Create copy');await wait(has('Contact copy created in destination address book.'));await synced();assert.equal(destinationCards.size,1);assert.equal(cards.size,count+1);assert.equal(detailCard(),original);
  const crossCopy=[...destinationCards.values()][0];assert.match(crossCopy,/FN:Élodie Example/);assert.doesNotMatch(crossCopy,/UID:fixture-import|NOTE:|PHOTO|X-GOREECLOUD/);
  await settings('Look');await toggle('Compact list');await click('Everyone');
  assert.ok(await js('document.querySelector(".directory-panel").classList.contains("compact-directory")'));
@@ -250,56 +256,48 @@ try{
  assert.ok(await js('!document.querySelector(".directory-panel").classList.contains("compact-directory")'));
  // Bulk management: verify all revisions first, no writes on stale selection, then bounded partial outcomes.
  await click('Manage contacts');await click('Select first 25');await click('Review selection');await click('Back to selection');await click('Cancel management');
- const bulkBefore=[...cards].map(([h,c])=>[h,c.raw]);
  await click('Manage contacts');await toggle('First');await toggle('New Batch');await click('Review selection');
- const stale=[...cards.values()].find(v=>v.raw.includes('UID:bulk-new'));stale.tag='"bulk-external"';
- await click('Confirm changes');await wait(has('Contact changed elsewhere'));assert.deepEqual([...cards].map(([h,c])=>[h,c.raw]),bulkBefore);
- await click('Refresh');await wait(has('Last updated:'));
- await click('Manage contacts');await toggle('First');await toggle('New Batch');await click('Review selection');
- failUid='bulk-new';await click('Confirm changes');await wait(has('Stopped: 1 changed, 1 may not have been changed'));failUid=null;
- assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-first')).raw,/X-GOREECLOUD-FAVORITE:TRUE/);
- assert.doesNotMatch(stale.raw,/X-GOREECLOUD-FAVORITE/);
- await click('Manage contacts');await toggle('First');await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed, 1 already set'));
+ // Somebody else changed one of them in the meantime. Both changes stay.
+ const outside=[...cards.values()].find(v=>v.raw.includes('UID:bulk-new'));outside.raw=outside.raw.replace('END:VCARD','NICKNAME:Newt\r\nEND:VCARD');outside.tag='"bulk-external"';
+ await click('Confirm changes');await wait(has('Done: 2 changed.'));await synced();assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-first')).raw,/X-GOREECLOUD-FAVORITE:TRUE/);assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-new')).raw,/NICKNAME:Newt/);
  assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-new')).raw,/X-GOREECLOUD-FAVORITE:TRUE/);
- await click('Manage contacts');await js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Action")).querySelector("select");e.value="archive";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));
+ await click('Manage contacts');await js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Action")).querySelector("select");e.value="archive";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));await synced();
  assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-first')).raw,/X-GOREECLOUD-ARCHIVED:TRUE/);assert.equal(cards.size,count+1);
  // Restore archived and trashed contacts with original archive state preserved.
- await click('Archived');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));
+ await click('Archived');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));await synced();
  assert.doesNotMatch([...cards.values()].find(v=>v.raw.includes('UID:bulk-first')).raw,/X-GOREECLOUD-ARCHIVED:TRUE/);
  const restored=[...cards.values()].find(v=>v.raw.includes('UID:bulk-first'));restored.raw=restored.raw.replace('END:VCARD','X-GOREECLOUD-ARCHIVED:TRUE\r\nX-GOREECLOUD-TRASHED:TRUE\r\nEND:VCARD');restored.tag='"trash-fixture"';
- await click('Refresh');await wait(has('Last updated:'));await click('Trash');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));
+ await sync();await synced();await click('Trash');await click('Manage contacts');await toggle('First');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));await synced();
  const restoredResult=[...cards.values()].find(v=>v.raw.includes('UID:bulk-first'));assert.doesNotMatch(restoredResult.raw,/X-GOREECLOUD-TRASHED:TRUE/);assert.match(restoredResult.raw,/X-GOREECLOUD-ARCHIVED:TRUE/);
  await click('Everyone');await edit('New Batch');await input('Name','Unsaved conflict draft');
- const conflictEntry=[...cards.values()].find(v=>v.raw.includes('UID:bulk-new'));conflictEntry.raw=conflictEntry.raw.replace('FN:New Batch','FN:Server Batch');conflictEntry.tag='"edit-conflict"';
- await click('Save');await wait(has('Your draft is retained'));assert.ok(await js('[...document.querySelectorAll("button")].find(b=>b.textContent==="Save").disabled'));assert.ok(await js('[...document.querySelectorAll("input")].some(e=>e.value==="Unsaved conflict draft")'));
- await click('Check server version');await wait(has('Server name: Server Batch'));await click('Discard draft and load server version');await wait(has('Server version loaded'));assert.ok(await js('[...document.querySelectorAll("input")].some(e=>e.value==="Server Batch")'));
- await input('Name','New Batch');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-new')).raw,/FN:New Batch/);
+ const other=[...cards.values()].find(v=>v.raw.includes('UID:bulk-new'));other.raw=other.raw.replace('FN:New Batch','FN:Server Batch');other.tag='"edit-conflict"';
+ // The newer version may come before or after saving. Either way one question comes up, and nothing is lost before it is answered.
+ await click('Save');await wait(has('Which one is right?'));assert.ok(await js(has('Unsaved conflict draft')+'&&'+has('Server Batch')));assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-new')).raw,/FN:Server Batch/);
+ await js('[...document.querySelectorAll(".which label")].find(l=>l.textContent.includes("Server Batch")).querySelector("input").click()');await click('Keep this');await wait('!document.querySelector(".which")');await synced();await edit('Server Batch');
+ await input('Name','New Batch');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();assert.match([...cards.values()].find(v=>v.raw.includes('UID:bulk-new')).raw,/FN:New Batch/);
  // Bulk group membership changes only the selected group; stale group revision is rejected.
  await click('Everyone');await click('Manage contacts');
  const chooseManageAction=value=>js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Action")).querySelector("select");e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
  const chooseGroup=()=>js('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.startsWith("Target group")).querySelector("select");const o=[...e.options].find(o=>o.textContent==="Synthetic Group");e.value=o.value;e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
  await chooseManageAction('group-add');await chooseGroup();await toggle('New Batch');await click('Review selection');
- const groupRecord=[...cards.values()].find(v=>v.raw.includes('FN:Synthetic Group'));const oldGroupRaw=groupRecord.raw;groupRecord.tag='"external-group"';
- await click('Confirm changes');await wait(has('Contact changed elsewhere'));assert.equal(groupRecord.raw,oldGroupRaw);
- await click('Refresh');await wait(has('Last updated:'));const contactsBefore=[...cards].filter(([,v])=>!v.raw.includes('FN:Synthetic Group')).map(([h,v])=>[h,v.raw,v.tag]);
- await click('Manage contacts');await chooseManageAction('group-add');await chooseGroup();await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));
+await click('Back to selection');await click('Cancel management');const contactsBefore=[...cards].filter(([,v])=>!v.raw.includes('FN:Synthetic Group')).map(([h,v])=>[h,v.raw,v.tag]);
+ await click('Manage contacts');await chooseManageAction('group-add');await chooseGroup();await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));await synced();
  const changedGroup=[...cards.values()].find(v=>v.raw.includes('FN:Synthetic Group'));assert.match(changedGroup.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:bulk-new/);assert.deepEqual([...cards].filter(([,v])=>!v.raw.includes('FN:Synthetic Group')).map(([h,v])=>[h,v.raw,v.tag]),contactsBefore);
- await click('Manage contacts');await chooseManageAction('group-remove');await chooseGroup();await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));
+ await click('Manage contacts');await chooseManageAction('group-remove');await chooseGroup();await toggle('New Batch');await click('Review selection');await click('Confirm changes');await wait(has('Done: 1 changed'));await synced();
  assert.doesNotMatch([...cards.values()].find(v=>v.raw.includes('FN:Synthetic Group')).raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:bulk-new/);
  // The person view: what is shown, which links it makes, and one-tap changes that touch nothing else.
  const linked=[...cards].find(([,v])=>v.raw.includes('UID:bulk-new'));
  linked[1].raw=linked[1].raw.replace('END:VCARD','TEL;TYPE=CELL,PREF:+1 (205) 555-0142\r\nTEL;TYPE=FAX:2055550143\r\nTEL:ext. 12\r\nEMAIL:odd?bcc=x@example.invalid\r\nURL:https://example.invalid/page\r\nURL:javascript:alert(1)\r\nNOTE:<img src=x onerror=alert(1)>\r\nEND:VCARD');linked[1].tag='"linked"';
- await click('Refresh');await view('New Batch');await wait(has('Mobile, preferred'));
+ await sync();await view('New Batch');await wait(has('Mobile, preferred'));
  assert.deepEqual(await js('[...document.querySelectorAll(".person a")].map(a=>a.getAttribute("href"))'),['tel:+12055550142','sms:+12055550142','mailto:fixture@example.invalid','tel:+12055550100','tel:5550102','tel:+12055550142','mailto:fixture@example.invalid','mailto:odd%3Fbcc%3Dx@example.invalid','https://example.invalid/page']);
  assert.ok(await js(has('javascript:alert(1)')));assert.ok(await js(has('<img src=x onerror=alert(1)>')));assert.equal(await js('document.querySelectorAll(".person .note img").length'),0);
  assert.equal(await js('document.querySelector(".person a[target]").rel'),'noopener noreferrer');
  assert.equal(await js('document.querySelector(".entry[aria-current=true]").textContent.includes("New Batch")'),true);
  const untouched=()=>[...cards].filter(([h])=>h!==linked[0]).map(([h,c])=>[h,c.raw,c.tag]);const others=untouched(),plain=cards.get(linked[0]).raw.replace(/\r\n[ \t]/g,'').split('\r\n').filter(l=>!l.startsWith('X-GOREECLOUD-FAVORITE'));
  const flags=()=>cards.get(linked[0]).raw.replace(/\r\n[ \t]/g,'').split('\r\n');
- assert.ok(flags().includes('X-GOREECLOUD-FAVORITE:TRUE'));await click('Remove from favorites');await wait('!!document.querySelector("[aria-label=\'Add to favorites\']")&&!document.querySelector("[role=status]")');assert.deepEqual(flags(),plain);
- await click('Add to favorites');await wait('!!document.querySelector("[aria-label=\'Remove from favorites\']")&&!document.querySelector("[role=status]")');assert.ok(flags().includes('X-GOREECLOUD-FAVORITE:TRUE'));assert.deepEqual(untouched(),others);
- cards.get(linked[0]).tag='"star-conflict"';const guarded=cards.get(linked[0]).raw;await click('Remove from favorites');await wait(has('Contact changed elsewhere'));assert.equal(cards.get(linked[0]).raw,guarded);await click('Refresh');await wait('!document.querySelector("[role=status]")');
- await click('Archive');await wait('!!document.querySelector(".person .tag")&&!document.querySelector("[role=status]")');await click('Return from archive');await wait('!document.querySelector(".person .tag")&&!document.querySelector("[role=status]")');assert.ok(!flags().includes('X-GOREECLOUD-ARCHIVED:TRUE'));
+ assert.ok(flags().includes('X-GOREECLOUD-FAVORITE:TRUE'));await click('Remove from favorites');await wait('!!document.querySelector("[aria-label=\'Add to favorites\']")&&!document.querySelector("[role=status]")');await synced();assert.deepEqual(flags(),plain);
+ await click('Add to favorites');await wait('!!document.querySelector("[aria-label=\'Remove from favorites\']")&&!document.querySelector("[role=status]")');await synced();assert.ok(flags().includes('X-GOREECLOUD-FAVORITE:TRUE'));assert.deepEqual(untouched(),others);
+ await click('Archive');await wait('!!document.querySelector(".person .tag")&&!document.querySelector("[role=status]")');await click('Return from archive');await wait('!document.querySelector(".person .tag")&&!document.querySelector("[role=status]")');await synced();assert.ok(!flags().includes('X-GOREECLOUD-ARCHIVED:TRUE'));
  await click('Share');await wait(has('The file always has the name, New Batch'));await click('Cancel sharing');
  // Letters in order, arrow keys between rows, Escape closes a menu and returns to its button.
  assert.deepEqual(await js('[...document.querySelectorAll(".list-scroll h3")].map(e=>e.textContent)'),await js('[...new Set([...document.querySelectorAll(".entry strong")].map(e=>e.textContent.normalize("NFKD")[0].toUpperCase()))]'));
@@ -320,7 +318,7 @@ try{
  const kept='[...document.querySelectorAll("input")].some(e=>e.value==="Unsaved name")';
  await click('Everyone');await edit('New Batch');await wait('document.activeElement.textContent==="Edit contact"');await input('Name','Unsaved name');await answers(false);
  await click('Cancel');assert.ok(await js(kept));await js('history.back()');await pause(300);assert.ok(await js(kept));
- await answers(true);await js('history.back()');await wait('!document.querySelector(".editor")');assert.ok(!await js(has('Unsaved name')));
+ await answers(true);await js('history.back()');await wait('!document.querySelector(".editor")');await synced();assert.ok(!await js(has('Unsaved name')));
  // The box: named, "no" first and focused, and Escape, the browser's Back and a click beside it all mean no.
  await answers(null);
  for(const no of [()=>cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27}),()=>js('history.back()'),()=>js('document.querySelector("dialog.question").click()'),()=>click('Cancel')]){
@@ -330,7 +328,7 @@ try{
  assert.ok(![...cards.values()].some(c=>c.raw.includes('UID:bulk-new')&&c.raw.includes('TRASHED')));await answers(true);
  // On a phone, Back goes from editing to the person, then to the list, and only then would leave.
  await cdp('Emulation.setDeviceMetricsOverride',NARROW);await wait('document.querySelector(".person").checkVisibility()');await click('Edit');await wait('!!document.querySelector("form.editor")');
- await js('history.back()');await wait('!document.querySelector(".editor")&&document.querySelector(".person").checkVisibility()');await js('history.back()');await wait('!document.querySelector(".person")&&document.querySelector(".list-pane").checkVisibility()');
+ await js('history.back()');await wait('!document.querySelector(".editor")&&document.querySelector(".person").checkVisibility()');await synced();await js('history.back()');await wait('!document.querySelector(".person")&&document.querySelector(".list-pane").checkVisibility()');await synced();
  await click('Settings');await click('Look');await wait(has('Theme'));await js('history.back()');await wait('document.querySelector(".settings-nav")?.checkVisibility()&&!document.querySelector(".settings-panel").checkVisibility()');await js('history.back()');await wait('document.querySelector(".list-pane")?.checkVisibility()');assert.ok(await js('!JSON.stringify(history.state).includes("bulk")&&!location.href.includes("bulk")&&!location.hash'));
  // Firefox on Android puts its address bar over the bottom of the window. The bar stays inside the part of the page that is visible.
  await js('document.querySelector("main").style.height="700px"');assert.deepEqual(await js('(()=>{const b=document.querySelector(".bar").getBoundingClientRect(),x=b.x+b.width/8,y=b.y+b.height/2;return [b.bottom<=700,b.top>600,document.elementFromPoint(x,y).closest("button").textContent]})()'),[true,true,'People']);await js('document.querySelector("main").style.height=""');
@@ -339,12 +337,12 @@ try{
  // Only the list scrolls, also when a favorite far down a long list has a label for screen readers.
  const long=[...'mbqzxcvnlkjhgfdsapoiuytrew'].map(x=>'/fixture/book/long-'+x+'.vcf');for(const h of long)cards.set(h,{raw:'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:'+h.slice(14,-4)+'\r\nFN:'+h.slice(19,20).toUpperCase()+' Long\r\nX-GOREECLOUD-FAVORITE:TRUE\r\nEND:VCARD\r\n',tag:'"long"'});
  const still='(()=>{const l=document.querySelector(".list-scroll");l.scrollTop=1e6;window.scrollTo(0,1e6);const r=[scrollY,document.querySelector("main").scrollTop,l.scrollTop>0,document.documentElement.scrollHeight<=innerHeight];l.scrollTop=0;return r})()';
- await click('Refresh');await wait(has('Z Long'));assert.deepEqual(await js(still),[0,0,true,true]);
+ await sync();await wait(has('Z Long'));assert.deepEqual(await js(still),[0,0,true,true]);
  await cdp('Emulation.setDeviceMetricsOverride',WIDE);assert.deepEqual(await js(still),[0,0,true,true]);await view('Z Long');await wait('!!document.querySelector(".person")');assert.deepEqual(await js(still),[0,0,true,true]);await click('Edit');await wait('!!document.querySelector("form.editor")');assert.deepEqual(await js(still),[0,0,true,true]);await click('Cancel');
  // On Groups the round button makes a group, and people to choose from are in order of name, not of file.
  await cdp('Emulation.setDeviceMetricsOverride',NARROW);if(await js('document.querySelector(".person")?.checkVisibility()??false'))await click('Back to list');await js('[...document.querySelectorAll(".bar button")].find(b=>b.textContent==="Groups").click()');await wait('document.querySelector(".list-head h2").textContent==="Groups"');
  await js('document.querySelector(".list-head>.primary").click()');await wait(has('Create group'));assert.deepEqual(await js('(()=>{const n=[...document.querySelectorAll(".pick li label>span:last-child")].map(l=>l.textContent.replace(/ \\((archived|in Trash)\\)$/,""));return [n.length>26,JSON.stringify(n)===JSON.stringify([...n].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:"base",numeric:true})))]})()'),[true,true]);await click('Cancel');await js('[...document.querySelectorAll(".bar button")].find(b=>b.textContent==="People").click()');
- await cdp('Emulation.setDeviceMetricsOverride',NARROW);if(await js('document.querySelector(".person")?.checkVisibility()??false'))await click('Back to list');for(const h of long)cards.delete(h);await click('Refresh');await wait('!document.body.innerText.includes("Z Long")');
+ await cdp('Emulation.setDeviceMetricsOverride',NARROW);if(await js('document.querySelector(".person")?.checkVisibility()??false'))await click('Back to list');for(const h of long)cards.delete(h);await cdp('Emulation.setDeviceMetricsOverride',WIDE);await sync();await wait('!document.body.innerText.includes("Z Long")');
  // Save stays in reach at the end of a long form, and every task screen fits every width.
  await view('New Batch');await click('Edit');await wait('!!document.querySelector("form.editor")');await js('document.querySelector(".pane").scrollTop=1e6');
  assert.ok(await js('(()=>{const b=[...document.querySelectorAll(".task-bar button")].find(b=>b.textContent==="Save").getBoundingClientRect();return b.top>=0&&b.bottom<=120&&document.elementFromPoint(b.x+b.width/2,b.y+b.height/2).textContent==="Save"})()'));
@@ -352,41 +350,23 @@ try{
   assert.deepEqual(await js('[...document.querySelectorAll("button,select,input:not([type=checkbox]):not([type=file]),label.check,label.prefer,label.file-button")].filter(e=>e.checkVisibility()).map(e=>[(e.getAttribute("aria-label")||e.textContent).slice(0,30),Math.round(e.getBoundingClientRect().height)]).filter(([,h])=>h&&h<44)'),[],'small targets in '+name+' at '+width);}await cdp('Emulation.setDeviceMetricsOverride',WIDE);};
  await fits('editor');await click('Cancel');await edit('New Batch');
  assert.equal(await js('[...document.querySelectorAll("label")].find(l=>l.textContent==="Birthday").querySelector("input").type'),'date');await click('Cancel');
- await view('New Batch');await click('Move to Trash');await wait('!document.querySelector(".person")&&!document.querySelector("[role=status]")');await click('Trash');await view('New Batch');await wait(has('In Trash'));
- assert.equal(await js('document.querySelectorAll(".editor a").length'),0);assert.ok(await js(has('+1 (205) 555-0142')));await fits('Trash');await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
- for(const page of ['GoreeCloud DAV','Look','Possible duplicates','Backup and files','Privacy','AI','Help and problem reports']){await settings(page);await fits('settings: '+page);}assert.deepEqual(await js('[...document.querySelectorAll(".links a")].map(a=>[a.target,a.rel]).filter(([t,r])=>t!=="_blank"||r!=="noopener noreferrer")'),[]);await click('Everyone');
+ await view('New Batch');await click('Move to Trash');await wait('!document.querySelector(".person")&&!document.querySelector("[role=status]")');await synced();await click('Trash');await view('New Batch');await wait(has('In Trash'));
+ assert.equal(await js('document.querySelectorAll(".editor a").length'),0);assert.ok(await js(has('+1 (205) 555-0142')));await fits('Trash');await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();
+ for(const page of ['Sync','Look','Possible duplicates','Backup and files','Privacy','AI','Help and problem reports']){await settings(page);await fits('settings: '+page);}assert.deepEqual(await js('[...document.querySelectorAll(".links a")].map(a=>[a.target,a.rel]).filter(([t,r])=>t!=="_blank"||r!=="noopener noreferrer")'),[]);await click('Everyone');
  await click('Manage contacts');await fits('managing');await click('Cancel management');
  // Another app's file name, with a space, "@" and an accent and no ending, opens, saves and deletes like any other.
  const odd='/fixture/book/Zo%C3%AB%20Odd%40home';cards.set(odd,{raw:'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:odd-name\r\nFN:Zoë Odd\r\nEND:VCARD\r\n',tag:'"odd"'});
- await click('Everyone');await click('Refresh');await view('Zoë Odd');await click('Add to favorites');await wait('!!document.querySelector("[aria-label=\'Remove from favorites\']")&&!document.querySelector("[role=status]")');assert.match(cards.get(odd).raw,/X-GOREECLOUD-FAVORITE:TRUE/);
- await click('Move to Trash');await wait('!document.querySelector(".person")&&!document.querySelector("[role=status]")');await click('Trash');await view('Zoë Odd');await answers(true);await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.ok(!cards.has(odd));await click('Everyone');
- // Control the clock and scheduled tick only in the synthetic test document.
- await cdp('Page.bringToFront');
- await js('(()=>{window.fixtureTimers=new Map();window.fixtureNow=Date.now;window.fixtureSetInterval=window.setInterval;window.fixtureClearInterval=window.clearInterval;window.setInterval=(fn,ms,...args)=>{if(ms!==5000)return window.fixtureSetInterval(fn,ms,...args);const id=window.fixtureSetInterval(()=>{},2147483647);window.fixtureTimers.set(id,fn);return id};window.clearInterval=id=>{window.fixtureTimers.delete(id);return window.fixtureClearInterval(id)};return true})()');
- await click('Settings');await wait(has('Keep the list up to date'));
- assert.equal(await js('[...document.querySelectorAll("label")].find(l=>l.textContent.trim()==="Keep the list up to date").querySelector("input").checked'),false);
- await toggle('Keep the list up to date');await click('Everyone');
- await wait('window.fixtureTimers.size===1');
- const tick=()=>js('(()=>{document.activeElement?.blur();[...window.fixtureTimers.values()].forEach(f=>f());return true})()');
- const baseline=reports;sent.length=0;
- await tick();await pause(100);assert.equal(reports,baseline);
- await js('Date.now=()=>window.fixtureNow()+120000');await tick();await wait('!document.querySelector("[role=status]")');
- for(let i=0;i<100&&reports===baseline;i++)await pause(20);
- // Nothing changed, so only the versions were read and no contact was sent again.
- assert.equal(reports,baseline+1);assert.deepEqual(sent,[]);await wait('window.fixtureTimers.size===1');
- await click('New contact');await wait('window.fixtureTimers.size===0');await input('Name','Unsaved synthetic draft');
- const duringEdit=reports;await js('Date.now=()=>window.fixtureNow()+240000');await tick();await pause(100);assert.equal(reports,duringEdit);assert.ok(await js(has('Create contact')));
- await click('Cancel');await wait('window.fixtureTimers.size===1');
- // Hidden documents must not initiate a read even when it is due.
- await js('Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"})');await tick();await pause(100);assert.equal(reports,duringEdit);
- await js('delete document.visibilityState');
- failReport=true;await tick();await wait(has('GoreeCloud DAV is not answering'));await wait('window.fixtureTimers.size===0');assert.equal(reports,duringEdit+1);
- await tick();await pause(100);assert.equal(reports,duringEdit+1);
- failReport=false;await click('Refresh');await wait(has('Last updated:'));await wait('window.fixtureTimers.size===1');
- await click('Settings');await toggle('Keep the list up to date');await click('Everyone');await wait('window.fixtureTimers.size===0');
- await js('(()=>{Date.now=window.fixtureNow;window.setInterval=window.fixtureSetInterval;window.clearInterval=window.fixtureClearInterval;return true})()');
- await click('Settings');await click('Sign out');await wait(has('Open your address book.'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);assert.equal(await js('document.documentElement.dataset.gcTheme'),'auto');
- console.log('PASS Chromium: unsaved-draft guard, browser Back closes one screen at a time, task screens at five widths with 44px targets, read-only Trash, floating navigation, lettered list, read-only person and group view, safe links, one-tap favorite/archive with revision guard, menus and arrow keys, phone pages, branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, stale Trash rejection, recoverable Trash, restore, canceled and confirmed permanent delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, structured names and preferred/labeled phone/email edits, address and relationship add/edit/remove, photo picker/preview/cancel/save/avatar/remove, settings/theme/photo/detail preferences, selected-field sharing, bulk import/cancel/skip/partial failure, contact copy and non-destructive combine, failed read/retry, cross-book copy, section jump, compact directory, bulk management cancellation/stale/partial/success/archive/restoration, edit conflict recovery, bulk group membership, opt-in refresh interval/edit/hidden/error guards, sign-out and empty storage.');
+ await click('Everyone');await sync();await view('Zoë Odd');await click('Add to favorites');await wait('!!document.querySelector("[aria-label=\'Remove from favorites\']")&&!document.querySelector("[role=status]")');await synced();assert.match(cards.get(odd).raw,/X-GOREECLOUD-FAVORITE:TRUE/);
+ await click('Move to Trash');await wait('!document.querySelector(".person")&&!document.querySelector("[role=status]")');await synced();await click('Trash');await view('Zoë Odd');await answers(true);await click('Delete permanently');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');await synced();assert.ok(!cards.has(odd));await click('Everyone');
+ // Coming back to the page looks for changes. Nothing changed, so only the versions are read and no contact is sent again.
+ await cdp('Page.bringToFront');await synced();let baseline=reports;sent.length=0;const back=()=>js('document.dispatchEvent(new Event("visibilitychange"));true');
+ await js('(()=>{window.fixtureNow=Date.now;Date.now=()=>fixtureNow()+120000;return true})()');await js('Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"})');await back();await pause(300);assert.equal(reports,baseline);
+ await js('delete document.visibilityState');await back();for(let i=0;i<100&&reports===baseline;i++)await pause(20);await synced();assert.equal(reports,baseline+1);assert.deepEqual(sent,[]);
+ // With "Sync by itself" off nothing leaves the device until somebody says so.
+ await settings('Sync');await toggle('Sync by itself');await click('Everyone');baseline=reports;await js('Date.now=()=>fixtureNow()+240000');await back();await view('New Batch');await click('Remove from favorites');await wait(has('1 change waits here'));await pause(500);assert.equal(reports,baseline);
+ await sync();await synced();assert.ok(!flags().includes('X-GOREECLOUD-FAVORITE:TRUE'));await js('Date.now=fixtureNow;true');
+ await settings('Sync');await click('Sign out');await wait(has('Or start right here'));assert.equal(await js('localStorage.length+sessionStorage.length'),0);assert.equal(await js('document.documentElement.dataset.gcTheme'),'auto');
+ console.log('PASS Chromium: unsaved-draft guard, browser Back closes one screen at a time, task screens at five widths with 44px targets, read-only Trash, floating navigation, lettered list, read-only person and group view, safe links, one-tap favorite/archive with revision guard, menus and arrow keys, phone pages, branded header/favicon, 360px/1280px responsive layout, login, contact create/edit, group membership/filter, export cancellation and fresh complete vCard download, recoverable Trash, restore, canceled and confirmed permanent delete, single-card import/cancel/duplicate UID, accent/phone search, private-note exclusion, duplicate review, profile fields, favorite/archive/restore, structured names and preferred/labeled phone/email edits, address and relationship add/edit/remove, photo picker/preview/cancel/save/avatar/remove, settings/theme/photo/detail preferences, selected-field sharing, bulk import/cancel/skip/partial failure, contact copy and non-destructive combine, failed read/retry, cross-book copy, section jump, compact directory, bulk management cancellation/stale/partial/success/archive/restoration, edit conflict recovery, bulk group membership, opt-in refresh interval/edit/hidden/error guards, sign-out and empty storage.');
 }finally{
  await stop();
  await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});

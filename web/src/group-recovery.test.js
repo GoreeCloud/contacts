@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {parse} from "./cards.js";
 import {readCard} from "./import.js";
 import {parseBackup} from "./backup-recovery.js";
-import {parseGroup,previewGroups,verifyGroup,groupConfirmed} from "./group-recovery.js";
+import {parseGroup,previewGroups,verifyGroup} from "./group-recovery.js";
 const enc=s=>new TextEncoder().encode(s);
 const raw="BEGIN:VCARD\r\nVERSION:3.0\r\nUID:g\r\nFN:Fixture group\r\nN:Group;;;;\r\nX-ADDRESSBOOKSERVER-KIND:group\r\nX-ADDRESSBOOKSERVER-MEMBER:urn:uuid:a\r\nEND:VCARD\r\n";
 const member={...parse("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:a\r\nFN:Fixture member\r\nEND:VCARD\r\n"),href:"/fixture/book/a.vcf",etag:'"1"'};
@@ -12,7 +12,6 @@ test("ordinary legacy and standard group recovery keeps raw identity and members
  assert.deepEqual(g.members,["a"]);assert.deepEqual(modern.members,g.members);assert.equal(modern.uid,"g");
  const data=parseBackup(enc(member.raw+raw));assert.equal(data.groupCards.length,1);
  const plan=previewGroups(data.groupCards,[member])[0];assert.ok(plan.ready);assert.deepEqual(plan.members,[member]);assert.equal(verifyGroup(plan,[member]).raw,raw);
- assert.ok(groupConfirmed(g,[member,g]));assert.ok(!groupConfirmed(g,[{...g,members:[]}]));
 });
 test("group recovery blocks missing, ambiguous, inactive, weak and changed members and existing group UID",()=>{
  const g=parseGroup(raw),plan=previewGroups([g],[member])[0];

@@ -33,7 +33,7 @@ test("a list is asked for in parts that fit through the gateway",()=>{
  assert.deepEqual(parts([]),[]);assert.deepEqual(parts([{href:"/a",size:PART_BYTES*2},{href:"/b",size:1}]),[["/a"],["/b"]]);
  const long=parts(Array.from({length:900},(_,i)=>({href:"/fixture/book/"+"%20".repeat(80)+i,size:1})));assert.ok(long.length>1&&long.every(p=>these(p).length<64*1024));
 });
-// A pretend server behind the two questions that list() asks.
+// A pretend server behind the two questions that reading a list asks.
 function pretend(){
  const d=new Dav("https://fixture.example","fixture","synthetic"),book="/fixture/book/",cards=new Map(),asked=[];
  const s={d,book,cards,asked,between:()=>{},silent:null,put:(n,tag,name="Ann")=>cards.set(book+n+".vcf",{tag:'"'+tag+'"',raw:"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:"+n+"\r\nFN:"+name+"\r\nEND:VCARD\r\n"})};
@@ -44,21 +44,13 @@ function pretend(){
  };
  return s;
 }
-const names=list=>list.map(c=>c.uid+" "+c.name+" "+c.etag);
-test("only new and changed contacts are sent again, and deleted ones leave",async()=>{
- const s=pretend();s.put("a",1);s.put("b",1);
- assert.deepEqual(names(await s.d.list(s.book)),['a Ann "1"','b Ann "1"']);
- s.put("b",2,"Ben");s.put("c",1,"Cleo");
- assert.deepEqual(names(await s.d.list(s.book)),['a Ann "1"','b Ben "2"','c Cleo "1"']);
- s.cards.delete(s.book+"a.vcf");assert.deepEqual(names(await s.d.list(s.book)),['b Ben "2"','c Cleo "1"']);
- assert.deepEqual(s.asked,[["a","b"],["b","c"]]);
- // What the app does with a contact it was given never reaches the kept copy.
- (await s.d.list(s.book))[0].name="Changed";assert.equal((await s.d.list(s.book))[0].name,"Ben");
+const read=async(s,want)=>{const all=new Map();for await(const part of s.d.cards(want))for(const [h,c] of part)all.set(h.slice(s.book.length,-4),c);return all;};
+test("first only the versions, then the contacts that are asked for",async()=>{
+ const s=pretend();s.put("a",1);s.put("b",2);const v=await s.d.versions(s.book);assert.deepEqual([...v].map(([h,x])=>[h,x.etag]),[[s.book+"a.vcf",'"1"'],[s.book+"b.vcf",'"2"']]);assert.deepEqual(s.asked,[]);
+ const got=await read(s,[{href:s.book+"b.vcf",size:9}]);assert.deepEqual([...got.keys()],["b"]);assert.equal(got.get("b").etag,'"2"');assert.deepEqual(s.asked,[["b"]]);
 });
-test("a contact that is deleted while the list is read starts it again, and one left out in silence is a fault",async()=>{
- const s=pretend();s.put("a",1);s.put("b",1);let once=true;
- s.between=()=>{if(once){once=false;s.cards.delete(s.book+"a.vcf");s.put("c",1);}};
- assert.deepEqual(names(await s.d.list(s.book)),['b Ann "1"','c Ann "1"']);assert.deepEqual(s.asked,[["a","b"],["c"]]);
- const t=pretend();t.put("a",1);t.put("b",1);t.silent=t.book+"b.vcf";await assert.rejects(t.d.list(t.book),/Incomplete/);
- const u=pretend();let n=0;u.put("x",1);u.between=()=>{u.cards.clear();u.put("x"+n++,1);};await assert.rejects(u.d.list(u.book),/keeps changing/);
+test("one that is deleted in between is named as gone, and one left out in silence is a fault",async()=>{
+ const s=pretend();s.put("a",1);s.put("b",1);const want=[...await s.d.versions(s.book)].map(([href,x])=>({href,...x}));s.cards.delete(s.book+"a.vcf");
+ const got=await read(s,want);assert.equal(got.get("a"),null);assert.equal(got.get("b").etag,'"1"');
+ const t=pretend();t.put("a",1);t.put("b",1);t.silent=t.book+"b.vcf";await assert.rejects(read(t,want),/Incomplete/);
 });

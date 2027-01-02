@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {seal} from "./offline-envelope.js";
 import {parseBackup,unlockBackup,withinRecoveryLimits} from "./backup-recovery.js";
-import {planBatch,executeBatch} from "./bulk.js";
+import {planBatch} from "./bulk.js";
 const enc=s=>new TextEncoder().encode(s);
 const contact="BEGIN:VCARD\r\nVERSION:3.0\r\nUID:a\r\nFN:Fixture\r\nNOTE:private\r\nX-GOREECLOUD-TRASHED:TRUE\r\nEND:VCARD\r\n";
 const group="BEGIN:VCARD\r\nVERSION:3.0\r\nUID:g\r\nFN:Family\r\nX-ADDRESSBOOKSERVER-KIND:group\r\nX-ADDRESSBOOKSERVER-MEMBER:urn:uuid:a\r\nEND:VCARD\r\n";
@@ -24,6 +24,5 @@ test("rejects duplicate UID including excluded group, malformed UTF-8, incomplet
 test("only reviewed missing contacts are passed to fresh UID preflight",async()=>{
  const data=parseBackup(enc(contact+contact.replace("UID:a","UID:b")));
  const preview=planBatch(data.contacts,[data.contacts[0]]);
- let writes=0;const result=await executeBatch(preview.ready,[data.contacts[1]],async()=>{writes++});
- assert.equal(writes,0);assert.equal(result.skipped,1);
+ assert.equal(planBatch(preview.ready,[data.contacts[1]]).ready.length,0);
 });

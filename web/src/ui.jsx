@@ -13,11 +13,12 @@ export function IconButton({icon,label,solid=false,className="",...rest}){
 }
 // A question in the app's own style, on the dialog of GoreeCloud UI. The safe answer comes first and has the focus.
 // Escape and a click beside the box mean no. Closing it before it is removed gives the focus back to where it was.
-export function Question({title,text,yes,no="Cancel",danger=false,onAnswer}){
+// choices: more than one way to say yes, as [answer, words, look].
+export function Question({title,text,yes,no="Cancel",danger=false,choices,onAnswer}){
  const box=useRef(null),id=useId();
  useLayoutEffect(()=>{const d=box.current;d.showModal();return()=>d.close();},[]);
  return <dialog ref={box} className="gc-dialog question" aria-labelledby={id} aria-describedby={id+"-text"} onCancel={e=>{e.preventDefault();onAnswer(false)}} onClick={e=>{if(e.target===box.current)onAnswer(false)}}>
-  <div><h2 id={id}>{title}</h2><p id={id+"-text"}>{text}</p><div className="gc-dialog__actions"><button type="button" onClick={()=>onAnswer(false)}>{no}</button><button type="button" className={danger?"primary negative":"primary"} onClick={()=>onAnswer(true)}>{yes}</button></div></div></dialog>;
+  <div><h2 id={id}>{title}</h2><p id={id+"-text"}>{text}</p>{choices?<div className="stack">{choices.map(([value,words,look])=><button type="button" key={value} className={look} onClick={()=>onAnswer(value)}>{words}</button>)}<button type="button" className="plain" onClick={()=>onAnswer(false)}>{no}</button></div>:<div className="gc-dialog__actions"><button type="button" onClick={()=>onAnswer(false)}>{no}</button><button type="button" className={danger?"primary negative":"primary"} onClick={()=>onAnswer(true)}>{yes}</button></div>}</div></dialog>;
 }
 // A button that shows a small panel of controls. Escape, a click outside or a finished choice closes it.
 export function Menu({icon,label,disabled,children}){

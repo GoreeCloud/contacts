@@ -334,3 +334,15 @@ The founder chose The card wheel and approved all of its versions on January 1, 
 - The gateway refuses every server name but its own DAV, and does not start with the old setting `GC_CONTACTS_UPSTREAM`.
 - The five pictures in the README were taken again from the real app.
 - Not tested: a real phone signing in to DAV, other browsers, a screen reader, and real contacts.
+
+## Working without a connection (2027-01-02)
+
+The founder approved the drawings on January 2, 2027. All people are invented.
+
+- `web/src/sync.test.js` gives three pretend devices random work, 70 steps in each of 60 runs, while the connection breaks before or after a change was made, and devices restart in between. In the end all devices and the server have the same, nobody is doubled, and nobody is lost who was not deleted. A second test only adds to one contact from two devices, 40 runs, and every addition is still there.
+- `web/src/merge.test.js` puts 3,000 random pairs of changes together. What both kept stays, what one removed is gone, what one added is there, and the result does not depend on who comes first.
+- A server that suddenly says everybody is gone, an answer that makes no sense, an answer that got lost, a full storage and two tabs at the same time change nothing that should stay.
+- `tests/offline-smoke.mjs` runs in a real Chromium. The whole web server is switched off, then Contacts is closed and opened: the app and the people are there. It reads the browser's storage and finds no name, no number and no readable key. It adds, changes and deletes offline, restarts, syncs, answers a contact that was changed twice, breaks a transfer in the middle, lets DAV refuse one contact, uses two tabs, signs out with unsent changes, signs in without a connection, uses a device where nothing may be kept, and takes a new version of the app. Seven widths, with targets of at least 44 pixels.
+- `tests/devices.mjs`, started by `tests/dav_check.py`, lets two devices do the same through the gateway with the real GoreeCloud DAV.
+- Measured in Chromium with 1,500 people, 300 of them with a photo: about 2 seconds for the first sync, about 1 second to open again.
+- Not tested: Firefox and Safari, a real phone, a screen reader, a slow network, a browser that deletes its storage by itself, and real contacts.

@@ -3,7 +3,7 @@ FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4b
 WORKDIR /build/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY web/index.html ./
+COPY web/index.html web/vite.config.js web/sw.js ./
 COPY web/public/ ./public/
 COPY web/src/ ./src/
 RUN npm test && npm run build

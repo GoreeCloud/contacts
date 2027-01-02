@@ -25,7 +25,7 @@ test('a typed address may leave out https, and nothing else',()=>{
 
 test('refusals explain what to check without exposing the request',async()=>{
  const old=globalThis.fetch,a=new Dav('https://one.example','fixture','synthetic');
- try{for(const [status,want] of [[401,/Check credentials/],[403,/server address is the one/],[500,/\(500\)/]]){globalThis.fetch=async()=>({ok:false,status});await assert.rejects(()=>a.req('PROPFIND','/fixture/','x'),e=>want.test(e.message)&&!/synthetic|fixture/.test(e.message));}}
+ try{for(const [status,want] of [[401,/device password/],[403,/address is the one/],[500,/\(500\)/]]){globalThis.fetch=async()=>({ok:false,status});await assert.rejects(()=>a.req('PROPFIND','/fixture/','x'),e=>want.test(e.message)&&!/synthetic|fixture/.test(e.message));}}
  finally{globalThis.fetch=old;}
 });
 

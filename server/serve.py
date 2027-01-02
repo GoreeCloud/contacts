@@ -138,6 +138,8 @@ class BoundedServer(ThreadingHTTPServer):
 class Handler(SimpleHTTPRequestHandler):
     server_version = "GoreeCloudContacts"
     sys_version = ""
+    # Said here, because the lists of computers differ and a browser refuses a worker or an app description of another type.
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".webmanifest": "application/manifest+json"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -168,14 +170,14 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path in ("/", "/index.html"):
             return (ROOT / "index.html").is_file() and not (ROOT / "index.html").is_symlink()
         # Password managers and other programs that fetch icons look for /favicon.ico.
-        if self.path != "/favicon.ico" and not re.fullmatch(r"/(?:assets|gc-ui)/[A-Za-z0-9_.-]+", self.path):
+        # /sw.js keeps the web app in the browser, so it opens without a connection. A browser accepts it only from the top.
+        if self.path not in ("/favicon.ico", "/sw.js") and not re.fullmatch(r"/(?:assets|gc-ui)/[A-Za-z0-9_.-]+", self.path):
             return False
         p = ROOT / self.path[1:]
         return p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(ROOT.resolve())
 
     def name_server(self):
-        """The contacts servers this gateway works with. The app shows them, so nobody has to know and type them.
-        "server" is for a page that was opened before there could be two."""
+        """The one GoreeCloud DAV this gateway works with. The app shows it, so nobody has to know and type it."""
         data = json.dumps({"server": self.server.upstream[0]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")

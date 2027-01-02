@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "GoreeCloud Contacts",
+  "short_name": "Contacts",
+  "description": "Your address book, also without a connection.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#00697A",
+  "theme_color": "#00697A",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {"src": "/assets/contacts-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/assets/contacts-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/assets/contacts-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
