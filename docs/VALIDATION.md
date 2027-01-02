@@ -313,4 +313,5 @@ One answer may hold at most 16 MiB. Both servers always send whole contacts, pho
 - A contact that is deleted in between starts the list again. One that the server leaves out without a word is treated as a fault, so that nobody seems deleted.
 - `tests/two_servers_check.py` sends the app's own requests to the real Radicale and DAV, with 36 photos of 500 KiB beside 290 other people: refused in one answer, complete in 4 parts, and every photo unchanged.
 - The unit tests were checked with six faults put in on purpose, and each was found. In Chromium, a refresh without changes sends no contact again.
-- Not tested: a slow network, a phone, and the Android app, which still reads everything in one answer of at most 16 MiB.
+- The Android app reads in the same way, in `BookReader.kt`. Its unit tests cover the same cases and check that its requests are the ones of the web app, which the real servers answered.
+- Not tested: a slow network, a phone, and the Android app with a real server.
