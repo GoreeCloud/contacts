@@ -12,7 +12,7 @@ class BookReaderTest {
     /** A pretend server behind the two questions of the reader. Everybody is invented. */
     private inner class Server {
         val cards=linkedMapOf<String,Pair<String,String>>();val asked=mutableListOf<List<String>>()
-        var between:()->Unit={};var silent:String?=null
+        var silent:String?=null
         fun put(id:String,version:Int,name:String="Ann"){cards["$book$id.vcf"]="\"$version\"" to "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:$id\r\nFN:$name\r\nEND:VCARD\r\n"}
         private fun row(href:String,props:String)="<d:response><d:href>$href</d:href><d:propstat><d:prop>$props</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
         private fun rows(body:String,gone:MutableSet<String>?)=DavSnapshot.rows(
@@ -22,7 +22,7 @@ class BookReaderTest {
         val reader=BookReader{method,_,body,depth,gone->
             if(method=="PROPFIND") {
                 assertEquals("1",depth)
-                rows(row(book,"")+cards.entries.joinToString(""){(h,c)->row(h,"<d:getetag>${c.first}</d:getetag><d:getcontentlength>${c.second.length}</d:getcontentlength>")},gone).also{between()}
+                rows(row(book,"")+cards.entries.joinToString(""){(h,c)->row(h,"<d:getetag>${c.first}</d:getetag><d:getcontentlength>${c.second.length}</d:getcontentlength>")},gone)
             } else {
                 assertEquals("REPORT",method)
                 val hrefs=Regex("<d:href>([^<]+)").findAll(body).map{it.groupValues[1]}.toList()
@@ -31,33 +31,23 @@ class BookReaderTest {
                     ?:"<d:response><d:href>$h</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>"},gone)
             }
         }
-        fun names()=reader.list(book).map{"${it.uid} ${it.name} ${it.etag}"}
+        fun read(wanted:Map<String,Version> = reader.versions(book))=reader.cards(wanted).fold(linkedMapOf<String,Clash?>()){all,part->all.apply{putAll(part)}}.mapKeys{it.key.removePrefix(book).removeSuffix(".vcf")}
     }
-    @Test fun onlyNewAndChangedContactsAreSentAgain(){
-        val s=Server();s.put("a",1);s.put("b",1)
-        assertEquals(listOf("a Ann \"1\"","b Ann \"1\""),s.names())
-        s.put("b",2,"Ben");s.put("c",1,"Cleo")
-        assertEquals(listOf("a Ann \"1\"","b Ben \"2\"","c Cleo \"1\""),s.names())
-        s.cards.remove("${book}a.vcf")
-        assertEquals(listOf("b Ben \"2\"","c Cleo \"1\""),s.names())
-        assertEquals(listOf(listOf("a","b"),listOf("b","c")),s.asked)
+    @Test fun firstTheVersionsThenOnlyWhatIsAskedFor(){
+        val s=Server();s.put("a",1);s.put("b",2)
+        val versions=s.reader.versions(book);assertEquals(listOf("\"1\"","\"2\""),versions.values.map{it.etag});assertTrue(s.asked.isEmpty())
+        val got=s.read(versions.filterKeys{it.endsWith("b.vcf")});assertEquals(setOf("b"),got.keys);assertEquals("\"2\"",got["b"]?.etag);assertEquals(listOf(listOf("b")),s.asked)
     }
-    @Test fun aDeletionWhileReadingStartsAgain(){
-        val s=Server();s.put("a",1);s.put("b",1);var once=true
-        s.between={if(once){once=false;s.cards.remove("${book}a.vcf");s.put("c",1)}}
-        assertEquals(listOf("b Ann \"1\"","c Ann \"1\""),s.names())
-        assertEquals(listOf(listOf("a","b"),listOf("c")),s.asked)
+    @Test fun oneThatIsDeletedInBetweenIsNamedAsGone(){
+        val s=Server();s.put("a",1);s.put("b",1);val versions=s.reader.versions(book);s.cards.remove("${book}a.vcf")
+        val got=s.read(versions);assertTrue("a" in got&&got["a"]==null);assertEquals("\"1\"",got["b"]?.etag)
     }
     @Test fun nobodyIsLeftOutInSilence(){
         val s=Server();s.put("a",1);s.put("b",1);s.silent="${book}b.vcf"
-        assertThrows(IllegalArgumentException::class.java){s.reader.list(book)}
-    }
-    @Test fun aBookThatNeverRestsIsRefused(){
-        val s=Server();var n=0;s.put("x",1);s.between={s.cards.clear();s.put("x${n++}",1)}
-        assertThrows(IllegalStateException::class.java){s.reader.list(book)}
+        assertThrows(IllegalArgumentException::class.java){s.read()}
     }
     @Test fun aMissingContactCountsOnlyAsAPlain404(){
-        val s=Server();s.put("a",1);assertEquals(1,s.names().size)
+        val s=Server();s.put("a",1);assertEquals(1,s.read().size)
         for(status in listOf("HTTP/1.1 403 Forbidden","HTTP/1.1 500 Error 404")) {
             val body="<d:multistatus xmlns:d='DAV:'><d:response><d:href>/fixture/book/a.vcf</d:href><d:status>$status</d:status></d:response></d:multistatus>"
             val root=DocumentBuilderFactory.newInstance().apply{isNamespaceAware=true}.newDocumentBuilder().parse(InputSource(StringReader(body))).documentElement

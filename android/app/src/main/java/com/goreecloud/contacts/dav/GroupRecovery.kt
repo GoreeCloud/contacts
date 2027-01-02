@@ -57,9 +57,4 @@ object GroupRecovery {
         require(plan.ready&&latest.ready&&latest.group==plan.group&&latest.members==plan.members){"Contact changed elsewhere. Reopen backup and review group members."}
         return latest.group
     }
-    fun confirmed(group:Card,latest:List<Card>):Boolean{
-        val found=latest.filter{it.uid==group.uid}.singleOrNull()?:return false
-        val validated=try{parse(found.raw)}catch(_:IllegalArgumentException){return false}
-        return found.group&&found.name==validated.name&&found.members==validated.members&&validated.uid==group.uid&&validated.name==group.name&&validated.members.size==group.members.size&&validated.members.toSet()==group.members.toSet()
-    }
 }

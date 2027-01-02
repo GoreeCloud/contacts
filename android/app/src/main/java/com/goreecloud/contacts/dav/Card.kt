@@ -55,6 +55,7 @@ object Cards {
         s.codePoints().forEach { cp -> val ch=String(Character.toChars(cp)); val b=ch.toByteArray(Charsets.UTF_8).size; if(n+b>75){result.append("\r\n ");n=1};result.append(ch);n+=b }
         return result.toString()
     }
+    internal fun join(lines:List<String>)=lines.joinToString("\r\n",postfix="\r\n"){fold(it)}
     fun encode(data:Card,old:Card?):String {
         require(data.name.isNotBlank()&&data.name.length<=300){"Enter a name (up to 300 characters)."}
         require(old==null||old.uid.isNotBlank()){"Cannot safely edit card without UID."}
@@ -91,6 +92,6 @@ object Cards {
         } else {
             mapOf("EMAIL" to data.email,"TEL" to data.phone,"ORG" to listOf(data.org),"NOTE" to listOf(data.note)).forEach{(k,vs)->if(k in changed&&!(k=="TEL"&&data.phoneEdits!=null)&&!(k=="EMAIL"&&data.emailEdits!=null))vs.filter{it.isNotBlank()}.forEach{l.add(k+":"+escape(it.trim()))}}
         }
-        return (l+extras.second+details.add+typed+listOfNotNull(photoLine)+"END:VCARD").joinToString("\r\n",postfix="\r\n"){fold(it)}
+        return join(l+extras.second+details.add+typed+listOfNotNull(photoLine)+"END:VCARD")
     }
 }

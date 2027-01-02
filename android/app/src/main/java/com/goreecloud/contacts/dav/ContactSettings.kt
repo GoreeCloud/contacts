@@ -28,7 +28,7 @@ object ContactPreferences{
     }
 }
 @Composable internal fun SettingsScreen(settings:ContactSettings,onSettings:(ContactSettings)->Unit,blockCapture:Boolean,onCapture:(Boolean)->Unit,
-    username:String,serverOrigin:String,bookName:String,bookAvailable:Boolean,busy:Boolean,readStatus:String,autoRefresh:Boolean,onAutoRefresh:(Boolean)->Unit,onBack:()->Unit,onRefresh:()->Unit,
+    store:Store,bookAvailable:Boolean,busy:Boolean,message:String,onSignIn:(String,String,String)->Unit,onAuto:(Boolean)->Unit,onBack:()->Unit,
     onImport:()->Unit,onBulk:()->Unit,onExport:()->Unit,onBackup:()->Unit,onRecover:()->Unit,onDuplicates:()->Unit,onTrash:()->Unit,onSignOut:()->Unit){
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -36,13 +36,9 @@ object ContactPreferences{
             Text("Settings",style=MaterialTheme.typography.headlineSmall)
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)){
-            SettingGroup("Account and address books"){
-                SettingInfo("Signed in as",username)
-                SettingInfo("Server",serverOrigin)
-                SettingInfo("Selected address book",bookName.ifBlank{"None selected"})
-                SettingInfo("Directory read status",readStatus)
-                SettingToggle("Automatic directory refresh","Every 60 seconds while viewing an idle directory; pauses on errors. This session only.",autoRefresh,!busy,onAutoRefresh)
-                SettingAction("Refresh address books","Read the latest server data",R.drawable.gc_sync,!busy,onRefresh)
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Text("Sync",Modifier.padding(horizontal=8.dp),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
+                SyncSettings(store,busy,onSignIn,onAuto,onBackup)
             }
             SettingGroup("Appearance and directory"){
                 SettingChoice("Theme",settings.theme,listOf("system" to "Follow system","light" to "Light","dark" to "Dark"),!busy){onSettings(settings.copy(theme=it))}
@@ -65,19 +61,20 @@ object ContactPreferences{
             SettingGroup("GoreeShield privacy"){
                 SettingToggle("Allow screenshots","Sign-in is always protected",!blockCapture,!busy){onCapture(!it)}
                 Text("Screen captures may contain private contact information. Device policies can still restrict capture.",Modifier.padding(horizontal=14.dp,vertical=8.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                SettingInfo("Credentials","Session only; no saved password")
+                SettingInfo("Your password","Never kept. After Android closes Contacts, you sign in again to sync")
+                SettingInfo("Your contacts",if(store.ledger?.kept==true)"Kept on this phone, encrypted. The key is in the phone's protected storage" else "Not kept on this phone. They are gone from it when Contacts closes")
                 SettingInfo("Preferences","Stored locally on this device")
             }
             SettingGroup("About"){
                 SettingInfo("GoreeCloud Contacts",BuildConfig.VERSION_NAME+" · Build "+BuildConfig.VERSION_CODE+" · Development preview")
-                SettingInfo("Storage","GoreeCloud DAV")
+                SettingInfo("Syncs with","GoreeCloud DAV")
                 SettingInfo("Privacy","No analytics or automatic device-contact uploads")
             }
             var confirm by remember{mutableStateOf(false)}
-            OutlinedButton(onClick={confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Sign out")}
-            if(confirm)Text("Sign out from this session? Your contacts remain in GoreeCloud DAV.",style=MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick={confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(store.synced)"Sign out" else "Remove all contacts from this phone")}
+            if(confirm)Text(if(store.synced)"Signing out takes the contacts off this phone. They stay in GoreeCloud DAV." else "Everything here will be gone, also Archived and Trash. There is no other copy. You can't undo this.",style=MaterialTheme.typography.bodyMedium)
             if(confirm)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Button(onClick={confirm=false;onSignOut()},enabled=!busy){Text("Confirm sign out")}
+                Button(onClick={confirm=false;onSignOut()},enabled=!busy){Text(if(store.synced)"Sign out now" else "Remove all")}
                 TextButton(onClick={confirm=false}){Text("Cancel")}
             }
             Spacer(Modifier.height(12.dp))

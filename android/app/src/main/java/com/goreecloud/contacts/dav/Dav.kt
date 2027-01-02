@@ -4,15 +4,14 @@ import okhttp3.*
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import java.net.URI
-import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
 
-data class Book(val href:String,val name:String)
-class RevisionConflict:IllegalStateException("Contact changed elsewhere. Refresh before editing.")
+data class Book(val href:String,val name:String,val writable:Boolean=true)
+class RevisionConflict:IllegalStateException("The contact changed in DAV.")
 internal object CardDavOrigin {
     fun parse(value:String):URI {
         val u=runCatching{URI(value.trim())}.getOrNull()
@@ -25,9 +24,9 @@ internal object CardDavOrigin {
     }
     fun path(origin:URI,root:String,href:String):String = DavAddress.path(origin,root,href)
 }
-class Dav(server:String,user:String,password:String) {
+class Dav(server:String,user:String,password:String):Remote {
     private val origin=CardDavOrigin.parse(server)
-    val serverOrigin:String=origin.toASCIIString()
+    override val serverOrigin:String=origin.toASCIIString()
     private val host=serverOrigin
     private val root="/$user/"
     private val auth=Credentials.basic(user,password,Charsets.UTF_8)
@@ -38,15 +37,32 @@ class Dav(server:String,user:String,password:String) {
         val b=Request.Builder().url(host+path(p)).header("Authorization",auth).header("Cache-Control","no-store")
         headers.forEach{(k,v)->b.header(k,v)}
         b.method(method,body?.toRequestBody(contentType.toMediaType()))
-        http.newCall(b.build()).execute().use { r->
-            if(r.code==412)throw RevisionConflict()
-            if(!r.isSuccessful)throw IllegalStateException(when(r.code){401->"Sign-in failed. Check credentials.";else->"CardDAV request failed (${r.code})."})
+        val call=http.newCall(b.build())
+        try{call.execute()}catch(e:java.io.IOException){throw silent(e)}.use { r->
+            when(r.code){
+                412->throw RevisionConflict()
+                401->throw SignedOut()
+                // Somebody who is gone already needs no deleting.
+                404->if(method=="DELETE")return byteArrayOf() else throw Refused("GoreeCloud DAV refused this (404).")
+                403->throw Refused("GoreeCloud DAV does not allow this.")
+                409->throw Refused("GoreeCloud DAV already has this contact under another name.")
+                413->throw Refused("This contact is too large for GoreeCloud DAV. A smaller photo helps.")
+                507->throw Refused("Your space at GoreeCloud DAV is full.")
+                400,405,415->throw Refused("GoreeCloud DAV refused this (${r.code}).")
+            }
+            if(r.code>=500||r.code==429)throw NotAnswering("GoreeCloud DAV could not do this (${r.code}).")
+            if(!r.isSuccessful)throw IllegalStateException("GoreeCloud DAV gave an answer that Contacts does not know (${r.code}).")
             require(method !in setOf("PROPFIND","REPORT")||r.code==207){"Expected CardDAV multistatus."}
             val source=r.body?.source()?:return byteArrayOf()
             val buffer=okio.Buffer();val max=16L*1024*1024
-            while(true){val n=source.read(buffer,8192);if(n<0)break;require(buffer.size<=max){"Response exceeds limit."}}
+            while(true){val n=try{source.read(buffer,8192)}catch(e:java.io.IOException){throw silent(e)};if(n<0)break;require(buffer.size<=max){"Response exceeds limit."}}
             return buffer.readByteArray()
         }
+    }
+    /** A certificate that doesn't fit is not the same as no connection, and must not look like it. */
+    private fun silent(e:java.io.IOException):Exception {
+        val unsafe=e is javax.net.ssl.SSLPeerUnverifiedException||generateSequence<Throwable>(e){it.cause}.any{it is java.security.cert.CertificateException}
+        return if(unsafe)IllegalStateException("The connection to GoreeCloud DAV is not safe, so nothing was sent.",e) else NotAnswering("Can't reach GoreeCloud DAV. Check your connection.",lost=true,cause=e)
     }
     private val dav="DAV:"
     private val carddav="urn:ietf:params:xml:ns:carddav"
@@ -62,28 +78,21 @@ class Dav(server:String,user:String,password:String) {
         require(doc.documentElement.namespaceURI==dav&&doc.documentElement.localName=="multistatus"){"Invalid CardDAV multistatus."}
         return DavSnapshot.rows(doc.documentElement,gone,::path)
     }
-    fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>""").filter{prop(it.second,dav,"resourcetype")?.let{t->prop(t,carddav,"addressbook")}!=null}.map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?:DavAddress.readableName(it.first))}.sortedWith(compareBy({it.name.lowercase()},{it.href}))
+    /** A server that does not say what is allowed is asked by trying. One that does is believed, so that nobody fills in a form that can't be saved. */
+    private fun mayWrite(p:Element):Boolean {
+        val set=prop(p,dav,"current-user-privilege-set")?:return true
+        return DavSnapshot.children(set,dav,"privilege").any{x->listOf("all","write","write-content").any{prop(x,dav,it)!=null}}
+    }
+    override fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/><d:current-user-privilege-set/></d:prop></d:propfind>""")
+        .filter{prop(it.second,dav,"resourcetype")?.let{t->prop(t,carddav,"addressbook")}!=null}
+        .map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?.ifBlank{null}?:DavAddress.readableName(it.first),mayWrite(it.second))}.sortedWith(compareBy({it.name.lowercase()},{it.href}))
     private val reader=BookReader(::xml)
-    fun list(book:String):List<Card> = reader.list(book)
-    private fun revision(old:Card,book:String){require(old.href.startsWith(book)&&old.etag.matches(Regex("\"[^\"\\r\\n]+\""))){"Missing safe revision."}}
-    fun save(book:String,data:Card,old:Card?){
-        if(old!=null)revision(old,book)
-        val headers=if(old==null)mapOf("If-None-Match" to "*") else mapOf("If-Match" to old.etag)
-        req("PUT",old?.href?:book+UUID.randomUUID()+".vcf",Cards.encode(data,old),headers,"text/vcard; charset=utf-8")
+    override fun stop()=http.dispatcher.cancelAll()
+    override fun versions(book:String)=reader.versions(book)
+    override fun cards(wanted:Map<String,Version>)=reader.cards(wanted)
+    private fun safe(etag:String)=etag.also{require(it.matches(Regex("\"[^\"\\r\\n]+\""))){"Missing safe revision."}}
+    override fun write(href:String,raw:String,etag:String?){
+        require(!href.endsWith("/"));req("PUT",href,raw,if(etag==null)mapOf("If-None-Match" to "*") else mapOf("If-Match" to safe(etag)),"text/vcard; charset=utf-8")
     }
-    fun importCard(book:String,card:Card){
-        val validated=CardImport.parse(card.raw.toByteArray(Charsets.UTF_8))
-        CardImport.assertNew(validated,list(book))
-        req("PUT",CardImport.path(book,validated.uid),validated.raw,mapOf("If-None-Match" to "*"),"text/vcard; charset=utf-8")
-    }
-    fun importBatch(book:String,cards:List<Card>):BatchResult{
-        val existing=list(book)
-        return BulkImport.execute(cards,existing){card->req("PUT",CardImport.path(book,card.uid),card.raw,mapOf("If-None-Match" to "*"),"text/vcard; charset=utf-8")}
-    }
-    fun restoreGroup(book:String,plan:GroupRecoveryPlan){
-        val group=GroupRecovery.verify(plan,list(book))
-        req("PUT",CardImport.path(book,group.uid),group.raw,mapOf("If-None-Match" to "*"),"text/vcard; charset=utf-8")
-        require(GroupRecovery.confirmed(group,list(book))){"CardDAV group creation unconfirmed. Refresh before retrying."}
-    }
-    fun remove(book:String,old:Card){revision(old,book);require(!old.href.endsWith("/"));req("DELETE",old.href,null,mapOf("If-Match" to old.etag))}
+    override fun remove(href:String,etag:String){require(!href.endsWith("/"));req("DELETE",href,null,mapOf("If-Match" to safe(etag)))}
 }

@@ -45,7 +45,9 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun ContactListRow(card:Card,enabled:Boolean,onClick:()->Unit){
+/** WAITS: a change is held up. LOOK: a person has to look at it. */
+enum class Mark{WAITS,LOOK}
+@Composable internal fun ContactListRow(card:Card,enabled:Boolean,mark:Mark?=null,onClick:()->Unit){
     val compact=ContactPreferences.current.compactDirectory
     Surface(shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().padding(vertical=2.dp).clickable(enabled=enabled,onClick=onClick),color=MaterialTheme.colorScheme.surface){
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=if(compact)4.dp else 10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(compact)8.dp else 12.dp)){
@@ -54,21 +56,22 @@ import androidx.compose.ui.unit.dp
                 Text(card.name.ifBlank{"Unnamed contact"},style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(ContactPreferences.current.showSecondary)Text(ContactPresentation.primaryLine(card),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
+            when(mark){Mark.WAITS->Icon(painterResource(R.drawable.kl_arrow_up),"Waits to be sent",Modifier.size(20.dp),tint=MaterialTheme.colorScheme.primary);Mark.LOOK->Icon(painterResource(R.drawable.kl_alert),"Needs a look",Modifier.size(20.dp),tint=bookColors.alertInk);null->{}}
             if(card.favorite&&!card.group)Text("★",modifier=Modifier.semantics{contentDescription="Favorite"},color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge)
             GcGlyph(R.drawable.gc_chevron_right,null,Modifier.size(18.dp))
         }
     }
 }
 
-@Composable internal fun ContactProfile(card:Card,groups:List<Card>,contacts:List<Card>,busy:Boolean,onBack:()->Unit,onEdit:()->Unit,onShare:()->Unit,onDelete:()->Unit,onCopy:()->Unit,onCombine:()->Unit,onRestore:()->Unit,onFavorite:()->Unit,onArchive:()->Unit,onMember:(Card)->Unit,onGroup:(Card)->Unit,onAction:(String,String)->Unit,canShare:Boolean){
+@Composable internal fun ContactProfile(told:Told?,readOnly:Boolean,card:Card,groups:List<Card>,contacts:List<Card>,busy:Boolean,onBack:()->Unit,onEdit:()->Unit,onShare:()->Unit,onDelete:()->Unit,onCopy:()->Unit,onCombine:()->Unit,onRestore:()->Unit,onFavorite:()->Unit,onArchive:()->Unit,onMember:(Card)->Unit,onGroup:(Card)->Unit,onAction:(String,String)->Unit,canShare:Boolean){
     var more by remember(card.href){mutableStateOf(false)}
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             IconButton(onClick=onBack,enabled=!busy){GcGlyph(R.drawable.gc_arrow_left,"Back to directory")}
             Text(if(card.group)"Group" else "Contact",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-            if(!card.trashed)IconButton(onClick=onEdit,enabled=!busy){GcGlyph(R.drawable.gc_edit,"Edit")}
+            if(!card.trashed&&!readOnly)IconButton(onClick=onEdit,enabled=!busy){GcGlyph(R.drawable.gc_edit,"Edit")}
             Box{
-                IconButton(onClick={more=true},enabled=!busy){GcGlyph(R.drawable.gc_more,"More contact actions")}
+                if(!readOnly)IconButton(onClick={more=true},enabled=!busy){GcGlyph(R.drawable.gc_more,"More contact actions")}
                 DropdownMenu(expanded=more,onDismissRequest={more=false}){
                     if(!card.group&&!card.trashed){
                         DropdownMenuItem(text={Text(if(card.favorite)"Remove from favorites" else "Add to favorites")},onClick={more=false;onFavorite()})
@@ -85,6 +88,8 @@ import androidx.compose.ui.unit.dp
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            if(told!=null)Strip(told)
+            if(readOnly)Text("This address book is read only for you.",Modifier.padding(horizontal=8.dp),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceVariant){
                 Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
                     DirectoryAvatar(card,Modifier.size(100.dp),large=true)
@@ -93,9 +98,9 @@ import androidx.compose.ui.unit.dp
                     if(description.isNotBlank())Text(description,style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     if(card.trashed)Text("In Trash",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.error)
                     else if(card.archived)Text("Archived",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                    if(card.trashed){Button(onClick=onRestore,enabled=!busy){Text("Restore from Trash")}}else if(!card.group){
+                    if(card.trashed){Button(onClick=onRestore,enabled=!busy&&!readOnly){Text("Restore from Trash")}}else if(!card.group){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            FilledTonalButton(onClick=onFavorite,enabled=!busy,modifier=Modifier.weight(1f)){Text(if(card.favorite)"★ Favorited" else "☆ Favorite")}
+                            FilledTonalButton(onClick=onFavorite,enabled=!busy&&!readOnly,modifier=Modifier.weight(1f)){Text(if(card.favorite)"★ Favorited" else "☆ Favorite")}
                             FilledTonalButton(onClick=onShare,enabled=!busy&&canShare,modifier=Modifier.weight(1f)){GcGlyph(R.drawable.gc_share,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Share")}
                         }
                     }

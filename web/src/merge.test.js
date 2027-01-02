@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import {merge,same,asNew} from "./merge.js";
+import {FILE,answer,lock,unlock} from "./merge-cases.mjs";
 import {unfold,values,parse} from "./cards.js";
 const card=(...l)=>["BEGIN:VCARD","VERSION:3.0","UID:nora",...l,"END:VCARD",""].join("\r\n");
 const has=(raw,l)=>unfold(raw).includes(l),P="FN:Nora Field",N="N:Field;Nora;;;";
@@ -64,3 +66,6 @@ test("random changes: nothing that one side added is lost, and the order of the 
  }
 });
 test("a second person has everything except the identifier",()=>{const r=asNew(card(P,A));assert.notEqual(values(r,"UID")[0],"nora");assert.ok(has(r,A));});
+// The build of the container has only the web app, so there the file is missing.
+test("the Android app is held to the same answers",{skip:!fs.existsSync(FILE)},()=>{const all=fs.readFileSync(FILE,"utf8").split("\n").filter(Boolean);assert.ok(all.length>100);
+ for(const line of all){const [b,m,t,take,...want]=unlock(line);assert.deepEqual(answer(b,m,t,Object.fromEntries(take?take.split("\n").map(l=>l.split("\t")):[])),want);}});

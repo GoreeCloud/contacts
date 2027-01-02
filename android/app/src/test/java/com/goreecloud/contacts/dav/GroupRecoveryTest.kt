@@ -16,8 +16,6 @@ class GroupRecoveryTest {
         val plan=GroupRecovery.preview(data.groupCards,listOf(member)).single()
         assertTrue(plan.ready);assertEquals(listOf(member),plan.members)
         assertEquals(raw,GroupRecovery.verify(plan,listOf(member)).raw)
-        assertTrue(GroupRecovery.confirmed(legacy,listOf(member,legacy.copy(href="/fixture/book/g.vcf",etag="\"2\""))))
-        assertFalse(GroupRecovery.confirmed(legacy,listOf(legacy.copy(members=emptyList()))))
     }
     @Test fun blocksUnsafeMemberAndStaleOrExistingGroup(){
         val g=GroupRecovery.parse(raw)

@@ -6,10 +6,6 @@ import java.io.InputStream
 import java.io.ByteArrayOutputStream
 
 data class BatchPlan(val ready:List<Card>,val skipped:List<Card>)
-data class BatchResult(val added:Int,val skipped:Int,val uncertain:Int,val notAttempted:Int){
-    fun summary()="Import: $added confirmed added, $skipped existing UID skipped, $uncertain unconfirmed, $notAttempted not attempted."+
-        if(uncertain>0)" Refresh before retrying; the interrupted write may have succeeded." else ""
-}
 object BulkImport {
     const val LIMIT=4*1024*1024
     const val COUNT=50
@@ -40,15 +36,5 @@ object BulkImport {
     fun plan(cards:List<Card>,existing:List<Card>):BatchPlan{
         val seen=existing.map{it.uid}.toSet()
         return BatchPlan(cards.filter{it.uid !in seen},cards.filter{it.uid in seen})
-    }
-    fun execute(cards:List<Card>,existing:List<Card>,write:(Card)->Unit):BatchResult{
-        require(cards.size in 1..COUNT){"Unsupported import count."}
-        val validated=parse(cards.joinToString(""){it.raw}.toByteArray(Charsets.UTF_8));val plan=plan(validated,existing);var added=0
-        for(card in plan.ready){
-            try{write(card);added++}
-            catch(e:kotlinx.coroutines.CancellationException){throw e}
-            catch(e:Exception){return BatchResult(added,plan.skipped.size,1,plan.ready.size-added-1)}
-        }
-        return BatchResult(added,plan.skipped.size,0,0)
     }
 }

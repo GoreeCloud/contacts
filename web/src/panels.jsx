@@ -86,7 +86,7 @@ export function RecoveryPanel({bookName,disabled,onPreview,onRestore,onGroup}){
 }
 export function About({newer,onNewer}){
  const repo="https://github.com/GoreeCloud/contacts",out={target:"_blank",rel:"noopener noreferrer"};
- return <section><div className="about"><img src="/assets/contacts-icon.svg" alt="" width="56" height="56"/><div><strong>GoreeCloud Contacts 0.1.30</strong><p>Development preview · Web</p></div></div>
+ return <section><div className="about"><img src="/assets/contacts-icon.svg" alt="" width="56" height="56"/><div><strong>GoreeCloud Contacts 0.1.31</strong><p>Development preview · Web</p></div></div>
   {newer&&<Strip icon="sparkle" title="A new version is ready" text="It starts by itself the next time you open Contacts. If you start it now, you sign in again to sync."><button type="button" onClick={onNewer}>Start it now</button></Strip>}
   <ul className="links"><li><a href={repo+"/blob/main/README.md"} {...out}>Help and features<Icon name="external"/></a></li><li><a href={repo+"/issues/new"} {...out}>Report a problem or ask for a feature<Icon name="external"/></a></li><li><a href={repo} {...out}>Source code<Icon name="external"/></a></li><li><a href={repo+"/blob/main/LICENSE"} {...out}>License<Icon name="external"/></a></li><li><a href="/assets/keyline-LICENSE.txt" {...out}>Keyline Icons license<Icon name="external"/></a></li></ul>
   <p className="quiet">These links open GitHub, except the last. Reports there are public, so leave out names, numbers and addresses.</p></section>;

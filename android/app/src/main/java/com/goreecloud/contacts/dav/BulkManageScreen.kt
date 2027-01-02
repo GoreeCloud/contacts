@@ -42,9 +42,9 @@ import androidx.compose.ui.unit.dp
             }
         }else{
             Text(actions.first{it.first==action}.second,style=MaterialTheme.typography.titleMedium)
-            if(groupAction)Text("Target group: "+target?.name+" · One conditional group update. Contact records are not changed.")
+            if(groupAction)Text("Target group: "+target?.name+". The people themselves are not changed.")
             if(action=="restore")Text("Restores each contact to its previous active or archived state.")
-            Text("All selected revisions will be checked before any write. Writes stop on the first failure; partial completion is possible. No contact is deleted.")
+            Text("All of them are changed, or none. Nobody is deleted.")
         }
         LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
             items(if(preview)chosen else candidates,key={it.href}){card->
