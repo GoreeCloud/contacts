@@ -1,9 +1,5 @@
 name: Contacts development checks
-# A pull request is tested once, together with the newest main. Main is tested again after each merge.
-on:
-  push:
-    branches: [main]
-  pull_request:
+on: [push, pull_request]
 permissions:
   contents: read
 jobs:
