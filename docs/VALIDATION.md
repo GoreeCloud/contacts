@@ -324,4 +324,5 @@ The founder chose The card wheel and approved all of its versions on January 1, 
 - The gateway answers `/favicon.ico` without signing in, because password managers look there. Every other address outside its two folders is still refused.
 - In Chromium the page names both tab icons, and all three files load. The pictures in the README were taken again from the real app, with invented people.
 - Drawn again at 512 pixels, Android's layers match the approved drawings exactly, and a round icon cuts nothing.
+- The mark for DAV is DAV's approved yellow version, checked by checksum. The founder chose it on January 1, 2027 from pictures of the real list, in light and dark, beside the white version, which got lost on a light page.
 - Not tested: a real launcher, a real phone, and fetching the icon with a password manager.
