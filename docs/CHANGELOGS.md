@@ -1,7 +1,7 @@
 # GoreeCloud Contacts — Changes
 
-**Internal document revision:** rev.2  
-**Last edited:** 2027-01-02T02:03:07+00:00
+**Internal document revision:** rev.3  
+**Last edited:** 2027-01-02T02:27:12+00:00
 
 Contacts is a development preview. Nothing here is a production release. Dates are in UTC and are the days on which a change was merged.
 
@@ -39,6 +39,7 @@ Contacts is a development preview. Nothing here is a production release. Dates a
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 0.1.28 | January 1, 2027 | The new app icon with a themed version, and large address books are read in parts. [50](https://github.com/GoreeCloud/contacts/pull/50), [53](https://github.com/GoreeCloud/contacts/pull/53) |
 | 0.1.27 | December 1, 2026 | Groups can be recovered from an encrypted backup. [24](https://github.com/GoreeCloud/contacts/pull/24) |
 | 0.1.26 | December 1, 2026 | Missing contacts can be recovered from an encrypted backup. [23](https://github.com/GoreeCloud/contacts/pull/23) |
 | 0.1.25 | December 1, 2026 | Encrypted backup of an address book. [22](https://github.com/GoreeCloud/contacts/pull/22) |

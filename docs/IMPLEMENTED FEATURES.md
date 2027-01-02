@@ -1,11 +1,11 @@
 # GoreeCloud Contacts — What works
 
-**Internal document revision:** rev.1  
-**Last edited:** 2027-01-02T00:31:02+00:00
+**Internal document revision:** rev.2  
+**Last edited:** 2027-01-02T02:27:12+00:00
 
 Every feature is described in full in the [README](../README.md#implemented), and how each was tested is in [VALIDATION.md](VALIDATION.md). This page says what works where, and what was not tested.
 
-**State:** development preview, Android 0.1.27. No production release. Tests use invented people only.
+**State:** development preview, Android 0.1.28. No production release. Tests use invented people only.
 
 | | Web app | Android |
 | --- | --- | --- |

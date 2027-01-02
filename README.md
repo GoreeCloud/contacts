@@ -3,7 +3,7 @@
 **Internal document revision:** rev.7  
 **Last edited:** 2027-01-02T02:03:07+00:00
 
-Privacy-first contacts for the family ecosystem, kept in Radicale, in GoreeCloud DAV or in both at once: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.27 development preview — not a production release.**
+Privacy-first contacts for the family ecosystem, kept in Radicale, in GoreeCloud DAV or in both at once: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.28 development preview — not a production release.**
 
 ![The web app on a computer: one list from two places, letter tabs, and one person shown large with a mark for each place. All people are invented.](docs/images/web-desktop.png)
 
