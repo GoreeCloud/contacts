@@ -68,7 +68,7 @@ class HttpGateway(unittest.TestCase):
         with patch("server.serve.ROOT", public):
             status, headers, body = self.req("GET", "/favicon.ico", extra={"Authorization": ""})
             self.assertEqual((status, body), (200, (public / "favicon.ico").read_bytes()))
-            self.assertIn(headers["Content-Type"], ("image/vnd.microsoft.icon", "image/x-icon"))
+            self.assertIn({k.lower(): v for k, v in headers.items()}["content-type"], ("image/vnd.microsoft.icon", "image/x-icon"))
             self.assertEqual(self.req("HEAD", "/favicon.ico")[0], 200)
             for path in ("/favicon.ico/", "/favicon.ico?x=1", "/other.ico", "/a/favicon.ico", "/../favicon.ico", "/favicon.icon"):
                 self.assertEqual(self.req("GET", path)[0], 404, path)
