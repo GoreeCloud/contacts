@@ -158,13 +158,16 @@ export function suggestions(cards){
   .map(({dav,radicale,rank})=>({id:cardId(dav)+"|"+cardId(radicale),dav,radicale,reason:rank<2&&normalized(dav.name)===normalized(radicale.name)?["Same name and number","Same name and email"][rank]:REASONS[rank]}));
 }
 
-// A copy keeps every line of the card, also those that this app does not show. It arrived when nothing that matters differs.
+// A copy keeps every line, including properties the app does not understand.
+// Confirmation is deliberately conservative: allow folding and property order,
+// not a changed value, lost duplicate, or server rewrite of an opaque property.
 export function copyRaw(card){if(!linkable(card))throw Error("This contact can't be copied.");return withLines(withLines(card.raw,LINK,[]),APART,[]);}
 export function arrived(raw,fresh){
  const want=parse(raw),got=fresh.filter(c=>!c.group&&c.uid===want.uid);
- if(got.length!==1)return null;
+ if(got.length!==1||typeof got[0].raw!=="string")return null;
  const [a,b]=[{...want,place:"dav"},{...got[0],place:"radicale"}];
- return differences({linked:true,places:["dav","radicale"],cards:[a,b]}).length||want.favorite!==b.favorite||want.archived!==b.archived||b.trashed?null:got[0];
+ const sameLines=JSON.stringify(unfold(raw).sort())===JSON.stringify(unfold(b.raw).sort());
+ return !sameLines||differences({linked:true,places:["dav","radicale"],cards:[a,b]}).length||want.favorite!==b.favorite||want.archived!==b.archived||b.trashed?null:got[0];
 }
 
 // The list on the screen: one entry for each person, or for each group. Each place is searched on its own, because two servers may use the same address.

@@ -295,3 +295,12 @@ The screens for Radicale and GoreeCloud DAV together, built from the drawings th
 - `tests/two_servers_check.py` also checks that both real engines say which address books can be changed.
 - Different from the drawings: signing in to DAV asks for a user name and a device password. The button for GoreeCloud Identity needs Contacts registered there first.
 - Not tested: real people's data, a real phone, Firefox and Safari, a screen reader, and two servers over a real network.
+
+## A copy counts only when every line arrived (2026-12-29, checked again 2027-01-01)
+
+Before the original goes to Trash, the app reads the copy again and compares every line, including lines of other apps that it does not show, lines that occur twice, and the link. Lines may be folded differently and stand in another order. Anything else keeps the original as it is.
+
+- Unit tests refuse a lost line, a changed value, a changed type and a missing link.
+- `tests/two_servers_check.py` moves 20 kinds of contacts between the real Radicale 3.9.4 and the real DAV, in both directions: notations of iPhones, own labels, notes with commas and escapes, unknown lines, old and new photos, vCard 3 and 4. All 40 copies are accepted. All 268 damaged copies, each with one line lost or changed, are refused. With the comparison used before, the same check fails.
+- Both servers write a contact in their own notation when it is first stored, and after that they agree. A contact that another server stored in a different notation could be refused. Then nothing is lost, and the original stays.
+- Not tested: an iPhone itself, and servers other than these two.
