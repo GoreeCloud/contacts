@@ -170,7 +170,8 @@ class Handler(SimpleHTTPRequestHandler):
     def static_allowed(self):
         if self.path in ("/", "/index.html"):
             return (ROOT / "index.html").is_file() and not (ROOT / "index.html").is_symlink()
-        if not re.fullmatch(r"/(?:assets|gc-ui)/[A-Za-z0-9_.-]+", self.path):
+        # Password managers and other programs that fetch icons look for /favicon.ico.
+        if self.path != "/favicon.ico" and not re.fullmatch(r"/(?:assets|gc-ui)/[A-Za-z0-9_.-]+", self.path):
             return False
         p = ROOT / self.path[1:]
         return p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(ROOT.resolve())

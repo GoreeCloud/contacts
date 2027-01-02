@@ -64,7 +64,8 @@ try{
  await cdp('Page.enable');await cdp('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:download});
  await cdp('Page.navigate',{url:origin});await wait(has('Open your address book.'));
  await wait('document.querySelector(".brand-icon").complete&&document.querySelector(".brand-icon").naturalWidth===128');
- assert.equal(await js('document.querySelector("link[rel=icon]").getAttribute("href")'),'/assets/contacts-icon.svg');
+ assert.deepEqual(await js('[...document.querySelectorAll("link[rel=icon]")].map(l=>l.getAttribute("href"))'),['/favicon.ico','/assets/contacts-tab.svg']);
+ assert.deepEqual(await js('Promise.all(["/favicon.ico","/assets/contacts-tab.svg","/assets/contacts-icon.svg"].map(src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i.naturalWidth>0);i.onerror=()=>no(Error(src));i.src=src;})))'),[true,true,true]);
  assert.equal(await js('getComputedStyle(document.documentElement).getPropertyValue("--gc-brand").trim()'),'#00697A');
  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});
  await wait('getComputedStyle(document.documentElement).getPropertyValue("--gc-brand").trim()==="#8BE7F1"');

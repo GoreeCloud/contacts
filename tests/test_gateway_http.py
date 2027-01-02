@@ -5,6 +5,7 @@ import threading
 import unittest
 from unittest.mock import patch, Mock
 import os
+from pathlib import Path
 from server.serve import BoundedServer, Handler, configured_origin
 
 FIXTURE = {"GC_CONTACTS_UPSTREAM": "https://carddav.example", "GC_CONTACTS_PUBLIC_ORIGIN": "https://contacts.example"}
@@ -60,6 +61,17 @@ class HttpGateway(unittest.TestCase):
         self.assertEqual((status, body), (200, b'{"server": "https://carddav.example", "places": [{"place": "radicale", "server": "https://carddav.example"}]}'))
         self.assertEqual((headers["Content-Type"], headers["Cache-Control"]), ("application/json", "no-store"))
         self.assertEqual(self.req("GET", "/server.json?x=1")[0], 404)
+        self.factory.assert_not_called()
+
+    def test_programs_find_the_icon_without_signing_in(self):
+        public = Path(__file__).resolve().parent.parent / "web/public"
+        with patch("server.serve.ROOT", public):
+            status, headers, body = self.req("GET", "/favicon.ico", extra={"Authorization": ""})
+            self.assertEqual((status, body), (200, (public / "favicon.ico").read_bytes()))
+            self.assertIn(headers["Content-Type"], ("image/vnd.microsoft.icon", "image/x-icon"))
+            self.assertEqual(self.req("HEAD", "/favicon.ico")[0], 200)
+            for path in ("/favicon.ico/", "/favicon.ico?x=1", "/other.ico", "/a/favicon.ico", "/../favicon.ico", "/favicon.icon"):
+                self.assertEqual(self.req("GET", path)[0], 404, path)
         self.factory.assert_not_called()
 
     def test_reject_wrong_scope_methods_and_csrf(self):
