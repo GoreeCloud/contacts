@@ -62,6 +62,13 @@ if(wrong.length){console.error(wrong.join("\n"));process.exit(1);}
 console.log(damaged);
 """
 
+# The requests exactly as the web app builds them.
+SHAPES = r"""
+import {VERSIONS,these,parts} from "./web/src/dav.js";
+let s="";for await(const part of process.stdin.setEncoding("utf8"))s+=part;
+console.log(JSON.stringify({versions:VERSIONS,bodies:parts(JSON.parse(s||"[]")).map(these)}));
+"""
+
 DONE = (200, 201, 204)  # Each of these says that a change or a deletion was carried out.
 
 def card(uid, name, *lines):
@@ -281,6 +288,27 @@ def main():
                 ask(place, "DELETE", path, want=412, If_Match='"old"')
                 ask(place, "DELETE", path, want=DONE, If_Match=everyone(place, path.rsplit("/", 1)[0] + "/")[path][0])
             print("ok: deleting needs the current version")
+
+            # The app's own two questions, sent to the real servers, with more photos than one answer may hold.
+            shapes = json.loads(subprocess.run(["node", "--input-type=module", "-e", SHAPES], cwd=HERE, check=True, capture_output=True, input=b"").stdout)
+            photos = {n: os.urandom(500 * 1024) for n in range(36)}
+            for place, book in shelf.items():
+                for n, picture in photos.items():
+                    put(place, f"{book}big%20{n}.vcf", card(f"big-{n}-{place}", "Big Photo", "PHOTO;ENCODING=b;TYPE=JPEG:" + base64.b64encode(picture).decode()))
+                ask(place, "REPORT", book, ALL, want=502, **xml)
+                found = ElementTree.fromstring(ask(place, "PROPFIND", book, shapes["versions"], want=207, **xml))
+                wanted = [{"href": r.findtext("{DAV:}href"), "size": int(r.findtext(".//{DAV:}getcontentlength"))} for r in found if r.findtext("{DAV:}href") != book]
+                assert all(r.findtext(".//{DAV:}getetag") for r in found if r.findtext("{DAV:}href") != book)
+                groups = json.loads(subprocess.run(["node", "--input-type=module", "-e", SHAPES], cwd=HERE, check=True, capture_output=True, input=json.dumps(wanted).encode()).stdout)["bodies"]
+                back = {}
+                for body in groups:
+                    for r in ElementTree.fromstring(ask(place, "REPORT", book, body, want=207, Content_Type="application/xml", Depth="0")):
+                        back[r.findtext("{DAV:}href")] = re.sub(r"\r?\n[ \t]", "", r.findtext(".//{urn:ietf:params:xml:ns:carddav}address-data"))
+                assert sorted(back) == sorted(w["href"] for w in wanted) and len(groups) > 1, (len(back), len(wanted), len(groups))
+                assert all(base64.b64encode(p).decode() in back[f"{book}big%20{n}.vcf"] for n, p in photos.items())
+                gone = ElementTree.fromstring(ask(place, "REPORT", book, groups[0].replace("</c:addressbook-multiget>", f"<d:href>{book}nobody.vcf</d:href></c:addressbook-multiget>"), want=207, Content_Type="application/xml", Depth="0"))
+                assert [r.findtext("{DAV:}status") for r in gone if r.findtext("{DAV:}href") == book + "nobody.vcf"] == ["HTTP/1.1 404 Not Found"]
+                print(f"ok: {place} sends {len(back)} people with {len(photos)} large photos in {len(groups)} parts, where one answer was too large, and names a contact that is gone")
         said = b"".join((root / (n + ".log")).read_bytes() for n in ("gateway", "dav"))
         assert not any(p.encode() in said for p in passwords.values()) and b"Nora" not in said
         print("ok: no password and no name in the logs of Contacts and DAV")
