@@ -6,9 +6,7 @@ services:
       dockerfile: Dockerfile
     environment:
       GC_CONTACTS_CONTAINER: "1"
-      GC_CONTACTS_UPSTREAM: ${GC_CONTACTS_UPSTREAM:?Set your own HTTPS CardDAV origin}
-      # Leave empty to work with one contacts server only.
-      GC_CONTACTS_DAV_UPSTREAM: ${GC_CONTACTS_DAV_UPSTREAM:-}
+      GC_CONTACTS_DAV_UPSTREAM: ${GC_CONTACTS_DAV_UPSTREAM:?Set the HTTPS address of your GoreeCloud DAV}
       GC_CONTACTS_PUBLIC_ORIGIN: ${GC_CONTACTS_PUBLIC_ORIGIN:?Set your own HTTPS web origin}
       PORT: "8787"
     read_only: true

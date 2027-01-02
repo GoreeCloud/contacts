@@ -19,10 +19,10 @@ ICON = {
 }
 
 # DAV: its approved yellow version, products/dav/app-icon-yellow.svg, because the white one gets lost on a light page.
-MARKS = {"mark-dav.svg": "abac3a98cf84a52ec83b6008068ed894e74c7e675eaa3764582ac6957180b632", "mark-radicale.svg": "3dd9c89d08e01b02332db2f7171e50e7474fbe4de83abe56bd03c4739d2dce9a"}
+MARKS = {"mark-dav.svg": "abac3a98cf84a52ec83b6008068ed894e74c7e675eaa3764582ac6957180b632"}
 
 class BrandAssets(unittest.TestCase):
-    def test_marks_of_the_two_places_are_the_approved_ones(self):
+    def test_the_mark_of_dav_is_the_approved_one(self):
         for name, sha in MARKS.items():
             raw = (ROOT / "web/public/assets" / name).read_bytes()
             self.assertEqual(hashlib.sha256(raw).hexdigest(), sha, name)

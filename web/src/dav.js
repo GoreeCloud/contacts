@@ -56,7 +56,7 @@ const escXml=s=>s.replace(/[&<>"']/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':
 export class RevisionConflict extends Error {constructor(){super("Contact changed elsewhere. Refresh before editing.");this.name="RevisionConflict";}}
 export function configuredOrigin(value) {
  const m=typeof value==="string"&&/^https:\/\/([A-Za-z0-9.-]{1,253})(?::([0-9]{1,5}))?\/?$/i.exec(value.trim());
- if(!m||!m[1].split(".").every(p=>/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(p))||!/[a-z]/i.test(m[1].split(".").at(-1)))throw Error("Enter the address of your CardDAV server, such as https://carddav.example, without anything after it.");
+ if(!m||!m[1].split(".").every(p=>/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(p))||!/[a-z]/i.test(m[1].split(".").at(-1)))throw Error("Enter the address of your GoreeCloud DAV, such as https://dav.example, without anything after it.");
  const port=m[2]?Number(m[2]):443;
  if(port<1||port>65535)throw Error("Invalid HTTPS port.");
  return "https://"+m[1].toLowerCase()+(port===443?"":":"+port);
@@ -64,22 +64,12 @@ export function configuredOrigin(value) {
 // People type "contacts.example" more often than the full address. Only a missing scheme is added; http stays refused.
 export const typedOrigin=value=>{const v=String(value??"").trim();return configuredOrigin(!v||/^[a-z][a-z0-9+.-]*:\/\//i.test(v)?v:"https://"+v);};
 // The web app's own server names the one contacts server it works with, so nobody has to type it. An older one does not: null.
-const askServers=async ask=>{const r=await ask("/server.json",{cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(5000)});return r.ok?r.json():null;};
-export async function knownServer(ask=fetch){try{return configuredOrigin((await askServers(ask)).server);}catch{return null;}}
-// With two servers, each has its own place. An answer that is not fully understood counts as no answer.
-export async function knownPlaces(ask=fetch){
- try{
-  const said=await askServers(ask),list=said.places??[{place:"radicale",server:said.server}];
-  const places=list.map(({place,server})=>({place,server:configuredOrigin(server)}));
-  if(!places.length||places.length>2||places.some(p=>!["radicale","dav"].includes(p.place))||new Set(places.map(p=>p.place)).size!==places.length||new Set(places.map(p=>p.server)).size!==places.length)return null;
-  return places;
- }catch{return null;}
-}
+export async function knownServer(ask=fetch){try{const r=await ask("/server.json",{cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(5000)});return r.ok?configuredOrigin((await r.json()).server):null;}catch{return null;}}
 // The server, or the way to it, is silent. That says nothing about the contacts, so a list that was read before stays.
 export class NotAnswering extends Error {constructor(text){super(text);this.name="NotAnswering";}}
 // Browsers describe a lost connection in their own technical words. After a change, it may or may not have arrived.
 async function reach(change,...request){try{return await fetch(...request);}catch(e){throw new NotAnswering((e?.name==="TimeoutError"?"Contacts took too long to answer.":"Can't reach Contacts.")+(change?" Your change may not be saved. Check your connection, then refresh before you try again.":" Check your connection and try again."));}}
-const refused={502:"Contacts can't reach your contacts server right now. Try again in a moment.",503:"Contacts is busy. Try again in a moment.",401:"Sign-in failed. Check credentials.",403:"The server refused this. If you are signing in, check that the server address is the one this web app is set up for."};
+const refused={502:"Contacts can't reach GoreeCloud DAV right now. Try again in a moment.",503:"Contacts is busy. Try again in a moment.",401:"Sign-in failed. Check credentials.",403:"The server refused this. If you are signing in, check that the server address is the one this web app is set up for."};
 // Servers list books in no fixed order. By name, the same book opens first every time.
 export const byName=(a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:"base",numeric:true})||(a.href<b.href?-1:1);
 export class Dav {
@@ -88,7 +78,6 @@ export class Dav {
  async req(method,path,body,headers={}){const r=await reach(!["PROPFIND","REPORT"].includes(method),"/dav"+this.path(path),{method,headers:{Authorization:this.auth,"X-GC-Contacts":"1",...headers,"X-GC-DAV-Origin":this.origin},body,cache:"no-store",redirect:"error",credentials:"omit",signal:AbortSignal.timeout(30000)});if(r.status===412)throw new RevisionConflict();if([502,503,504].includes(r.status))throw new NotAnswering(refused[r.status]||refused[502]);if(!r.ok)throw Error(refused[r.status]||"CardDAV request failed ("+r.status+").");return r;}
  async xml(method,path,body,depth,gone=null){const r=await this.req(method,path,body,{"Content-Type":"application/xml; charset=utf-8",Depth:depth});if(r.status!==207)throw Error("Expected CardDAV multistatus.");const raw=await r.text();if(/<!\s*(DOCTYPE|ENTITY)/i.test(raw))throw Error("Unsupported XML declaration.");const x=new DOMParser().parseFromString(raw,"application/xml");if(x.querySelector("parsererror")||x.documentElement.namespaceURI!==DAV||x.documentElement.localName!=="multistatus")throw Error("Invalid CardDAV response.");return snapshotRows(x.documentElement,h=>this.path(h),gone);}
  async books(){return (await this.xml("PROPFIND",this.root,'<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/><d:current-user-privilege-set/></d:prop></d:propfind>',"1")).filter(x=>{const t=prop(x.p,DAV,"resourcetype");return t&&prop(t,CARD,"addressbook");}).map(x=>({href:x.href,name:prop(x.p,DAV,"displayname")?.textContent||readableName(x.href),writable:mayWrite(x.p)})).sort(byName);}
- async createBook(name){if(!name.trim()||name.length>120)throw Error("Enter an address book name.");const href=this.root+crypto.randomUUID()+"/";await this.req("MKCOL",href,'<d:mkcol xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:set><d:prop><d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>'+escXml(name)+'</d:displayname></d:prop></d:set></d:mkcol>',{"Content-Type":"application/xml; charset=utf-8"});return href;}
  // Contacts that were read before and still have the same version are not sent again. They are kept in memory only, and go with the sign-in.
  async list(book){
   for(let attempt=0;attempt<3;attempt++){const cards=await this.readOnce(book);if(cards)return cards;}

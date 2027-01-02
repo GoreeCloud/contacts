@@ -74,8 +74,6 @@ button.danger{color:var(--gc-negative)}
 .identity h1{font-size:1.3125rem;letter-spacing:-.03em}
 .brand-icon{flex:none}
 .mark{flex:none;width:22px;height:22px;display:block}
-.marks{display:flex;gap:4px;flex:none}
-.faded .mark,.faded-mark .mark{opacity:.45}
 .rail{grid-row:1/-1;width:236px;padding:24px 14px 18px 20px;display:flex;flex-direction:column;min-height:0}
 .rail nav{flex:1;min-height:0;display:flex;flex-direction:column;gap:2px;overflow:auto;margin:-4px;padding:4px}
 .rail h2{margin:26px 12px 8px;font-size:var(--gc-type-label);font-weight:650;letter-spacing:0;color:var(--gc-text-soft)}
@@ -84,10 +82,6 @@ button.danger{color:var(--gc-negative)}
 .nav>small{font-variant-numeric:tabular-nums;color:inherit;font-weight:500}
 .nav[aria-current],.nav[aria-current]:hover:not(:disabled),.bar button[aria-current]{background:var(--gc-brand-container);color:var(--gc-on-brand-container);font-weight:650}
 .nav[aria-current] small{color:inherit}
-.home{min-height:58px;padding-inline-start:10px}
-.home>span{font-weight:600}
-.home .mark{width:28px;height:28px}
-.home span small{font-size:var(--gc-type-label)}
 .bad{color:var(--alert-ink)!important;font-weight:600}
 .bar{display:none}
 .notice{grid-column:2;margin:12px 16px 0;padding:12px 18px;border-radius:var(--gc-radius-md);background:var(--gc-surface-tonal);overflow-wrap:anywhere}
@@ -103,8 +97,6 @@ button.danger{color:var(--gc-negative)}
 .list-head .primary{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 20px 0 16px}
 .list-head .primary .icon{width:20px;height:20px}
 .list-head .primary .icon+.icon{display:none}
-.show-button{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin:-10px 0;padding:0 4px;border:0;border-radius:8px;background:none}
-.show-button .icon{width:18px;height:18px}
 .search-row{display:flex;align-items:center;gap:4px;padding:18px 14px 0 24px}
 .search{flex:1;position:relative;display:block}
 .search .icon{position:absolute;inset-inline-start:16px;top:50%;translate:0 -50%;width:20px;height:20px;pointer-events:none;color:var(--gc-text-soft)}
@@ -154,7 +146,7 @@ button.danger{color:var(--gc-negative)}
 .cover::before,.cover::after{content:"";position:absolute;inset:-120px -100px auto auto;width:580px;height:580px;border-radius:50%;background:var(--ring);pointer-events:none}
 .cover::after{inset:-8px 12px auto auto;width:356px;height:356px}
 .cover>*{position:relative;z-index:1}
-.sheet{flex:1 0 auto;margin-inline-start:20px;padding:0 44px 36px 40px;border-start-start-radius:34px;background:var(--gc-canvas)}
+.sheet{flex:1 0 auto;margin-inline-start:20px;padding:14px 44px 36px 40px;border-start-start-radius:34px;background:var(--gc-canvas)}
 .person-bar{display:flex;gap:2px;align-items:center;margin-inline-end:-12px}
 .person-bar .icon-button{width:48px;height:48px}
 .person-bar .icon{width:24px;height:24px}
@@ -174,12 +166,8 @@ button.danger{color:var(--gc-negative)}
 .actions>*{display:flex;align-items:center;gap:12px;padding:0;border:0;background:none!important;color:var(--gc-text);font-size:var(--gc-type-body);font-weight:600;text-decoration:none}
 .actions span{display:grid;place-items:center;width:52px;height:52px;border-radius:var(--gc-radius-full);background:var(--ink);color:var(--on-ink);transition:background-color var(--gc-motion-fast),color var(--gc-motion-fast)}
 .actions>:hover:not(:disabled) span,.actions [aria-expanded=true] span{background:var(--gc-brand);color:var(--gc-on-brand)}
-.kept{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:20px 0;border-bottom:1px solid var(--gc-outline-soft)}
-.kept>div{display:flex;align-items:center;gap:12px}
-.kept .mark,.where .mark{width:36px;height:36px}
-.kept strong,.where{font-weight:650}
-.joint{color:var(--gc-text-soft);display:flex}
-.kept>small{font-weight:500}
+.where .mark{width:36px;height:36px}
+.where{font-weight:650}
 .standing{padding:16px 0 10px}
 .facts{display:grid;grid-template-columns:minmax(0,1fr);column-gap:44px}
 @container(min-width:660px){.facts,.parts{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -208,36 +196,11 @@ button.danger{color:var(--gc-negative)}
 .empty .icon{width:40px;height:40px;stroke-width:1.5}
 
 /* Contacts's own two movements: a saved contact gets its tab and its mark, and two linked pictures become one. */
-.fresh .kept .mark,.fresh .kept-one{animation:land .5s .35s cubic-bezier(.2,1.4,.4,1) backwards}
 .workspace:has(.fresh) .tabs .current{animation:tab .55s cubic-bezier(.16,1,.3,1) backwards}
 .fresh .person{animation:page .45s cubic-bezier(.16,1,.3,1) backwards}
-.pairs li{position:relative}
-.joining::after{content:"";position:absolute;inset:50% auto auto 50%;width:64px;height:64px;margin:-32px;border:3px solid var(--gc-brand);border-radius:50%;animation:wave .4s .45s ease-out both}
-.joining .one:first-child .avatar{z-index:1}
-.joining :is(p,.one span:not(.avatar),.row){animation:gone .25s forwards}
 
 /* Comparing two places */
-.cover.slim{padding-block:26px 26px}
-.slim .person-bar{gap:12px;margin-inline:-12px 0}
-.slim h2{flex:1;min-width:0;font-size:clamp(1.875rem,7cqi,3.75rem);line-height:1.02;letter-spacing:-.04em;overflow-wrap:anywhere;outline:none}
-.slim .avatar-large{width:92px;height:92px;font-size:2rem}
-.big{margin-top:26px;font-size:1.75rem;line-height:1.15;letter-spacing:-.03em}
-.compare table{width:100%;border-collapse:separate;border-spacing:0;margin-top:6px}
-.compare :is(th,td){padding:14px 16px 14px 0;border-bottom:1px solid var(--gc-outline-soft);text-align:start;vertical-align:middle;overflow-wrap:anywhere}
-.compare :is(th,td):last-child{padding-inline-end:0;text-align:end}
-.compare thead th{font-size:var(--gc-type-label);font-weight:600;color:var(--gc-text-soft)}
-.compare thead .where{display:flex;align-items:center;gap:12px;font-size:1.0625rem;color:var(--gc-text)}
-.compare tbody :is(th,td){height:88px}
-.compare tbody th>span{display:flex;align-items:center;gap:14px;font-weight:600}
-.compare tbody th .icon{color:var(--gc-brand)}
-.compare tbody td>.mark{display:none}
-.compare td strong,.pick-one{font-size:1.0625rem;font-weight:600}
-.compare td button{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.compare td button .icon{width:18px;height:18px}
-.pick-one{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer}
 input[type=radio]{width:24px;height:24px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--gc-brand)}
-.last.plain-last{border-top:0;margin-top:24px;padding-top:0}
-.plain-last button:not(.primary){border-color:transparent;background:none}
 
 /* Shared parts of the task screens: editing, imports, Trash, managing and settings */
 .task-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:var(--gc-space-2) var(--gc-space-4);margin-inline:-8px;padding:18px 8px 12px;background:var(--gc-canvas)}
@@ -296,10 +259,6 @@ input[type=radio]{width:24px;height:24px;min-height:0;margin:0;padding:0;flex:no
 .parts{display:grid;grid-template-columns:minmax(0,1fr);column-gap:44px;align-items:start}
 .save-in{padding:20px 0 14px;border-bottom:1px solid var(--gc-outline-soft)}
 .save-in legend{font-size:1.0625rem;font-weight:650}
-.choices{display:flex;flex-wrap:wrap;gap:4px 20px;padding-top:6px}
-.choices label{flex:1 1 150px;display:flex;align-items:center;gap:10px;min-height:60px;font-size:var(--gc-type-body);cursor:pointer}
-.choices .mark{width:32px;height:32px}
-.choices strong{font-weight:650}
 .book-choice{max-width:340px;margin:10px 0}
 fieldset{min-width:0;margin:0;padding:0;border:0}
 legend{float:inline-start;width:100%;padding:0}
@@ -350,7 +309,6 @@ legend+*{clear:both}
 .settings-panel{container-type:inline-size;min-width:0;min-height:0;overflow:auto;padding:24px clamp(20px,4vw,48px) 48px}
 .settings>.settings-panel{border-inline-start:1px solid var(--gc-outline-soft)}
 .settings>.settings-panel>*{max-width:800px}
-.settings>.settings-panel>:is(.pairs,.pair-head){max-width:1040px}
 .settings-head{display:flex;align-items:center;gap:4px;margin-bottom:20px}
 .task-page{grid-column:2;grid-row:2;padding-top:0;width:100%;max-width:856px;margin-inline:auto}
 .server{margin-top:28px}
@@ -375,26 +333,12 @@ legend+*{clear:both}
 .server .switch small{margin:0;font-size:var(--gc-type-body)}
 .server>.quiet{margin:12px 0}
 .server .login{max-width:560px}
-.choose{margin-top:26px}
-.choose legend{font-size:1.125rem;font-weight:650}
-.choose .choices{gap:0 20px}
-.choose .choices label{flex-basis:120px;min-height:52px}
 .up-to-date{margin-top:28px;padding-top:16px;border-top:1px solid var(--gc-outline-soft)}
 .plain-text li{padding:14px 0;border-bottom:1px solid var(--gc-outline-soft)}
-.pair-head,.pairs li{display:grid;grid-template-columns:minmax(0,1fr) 140px minmax(0,1fr) auto;align-items:center;gap:12px 20px}
-.pair-head{grid-template-columns:minmax(0,1fr) 140px minmax(0,1fr) 236px;margin-top:24px;padding-bottom:16px;border-bottom:1px solid var(--gc-outline-soft);font-size:1.375rem;font-weight:700;letter-spacing:-.03em}
-.pair-head span{display:flex;align-items:center;gap:14px}
-.pair-head span:last-child{grid-column:3}
-.pair-head .mark{width:40px;height:40px}
-.pairs li{min-height:112px;padding:14px 0;border-bottom:1px solid var(--gc-outline-soft)}
 .one{display:flex;align-items:center;gap:14px;min-width:0}
 .one .avatar{width:56px;height:56px;font-size:1.125rem;position:relative}
 .one>span:not(.avatar){min-width:0;overflow-wrap:anywhere}
 .one strong{font-size:1.125rem;font-weight:600;letter-spacing:-.01em}
-.pairs p{display:grid;justify-items:center;gap:4px;color:var(--gc-text-soft);font-size:var(--gc-type-support);text-align:center}
-.pairs p .icon{color:var(--gc-brand)}
-.pairs .row{margin:0;justify-content:flex-end;flex-wrap:nowrap}
-.pairs .row button:last-child{border-color:transparent;background:none;padding-inline:14px}
 .setting{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--gc-space-2) var(--gc-space-4);padding:14px 0;border-bottom:1px solid var(--gc-outline-soft)}
 .setting>div{flex:1 1 200px;min-width:0}
 .setting strong,.about strong{font-weight:600}
@@ -422,21 +366,13 @@ legend+*{clear:both}
 .question[open]{animation:appear var(--gc-motion-fast)}
 
 .question.move{max-inline-size:min(560px,calc(100vw - 32px))}
-.move h2,.show-sheet h2{font-size:1.875rem;line-height:1.1;letter-spacing:-.035em}
+.move h2{font-size:1.875rem;line-height:1.1;letter-spacing:-.035em}
 .move>div{padding:34px 36px 28px}
 .move p{font-size:1.0625rem}
-.from-to{display:flex;align-items:center;gap:14px;margin-bottom:20px;color:var(--gc-text-soft)}
-.from-to .mark{width:52px;height:52px}
-.from-to .icon{width:28px;height:28px;rotate:180deg}
 .move fieldset{margin-top:20px}
 .move legend{font-weight:650;margin-bottom:4px}
 .move fieldset label{display:flex;align-items:center;gap:14px;min-height:56px;border-bottom:1px solid var(--gc-outline-soft);font-size:1.0625rem;font-weight:600;cursor:pointer}
 .move label span{flex:1}
-.show-sheet label{display:flex;align-items:center;gap:14px;min-height:70px;border-bottom:1px solid var(--gc-outline-soft);font-size:1.0625rem;cursor:pointer}
-.show-sheet .marks{flex:0 0 72px}
-.show-sheet .mark{width:34px;height:34px}
-.show-sheet label>span:not(.marks){flex:1;min-width:0}
-.show-sheet strong{font-weight:600}
 
 /* Signing in: the cover of the address book, with its thumb index */
 .signed-out{min-height:100dvh;display:flex;padding:40px 0;background:#00697b}
@@ -450,10 +386,6 @@ legend+*{clear:both}
 .doors section{padding-bottom:32px}
 .doors section+section{padding-top:32px;border-top:1px solid var(--gc-outline-soft)}
 .doors section>.quiet{margin-top:14px}
-.door{display:flex;align-items:center;gap:16px}
-.door .mark{width:52px;height:52px}
-.door h2{font-size:1.625rem;letter-spacing:-.03em}
-.door p{color:var(--gc-text-soft)}
 .login{display:grid;gap:22px;margin-top:22px}
 .login .field-grid{gap:20px 24px}
 .login label{color:var(--gc-text-soft);font-weight:600}
@@ -482,7 +414,6 @@ legend+*{clear:both}
 }
 /* On a phone the list and the person are two pages, with a floating bar under the list. */
 @media(max-width:719px){
- .wide-only{display:none!important}
  .signed-in{grid-template-columns:minmax(0,1fr)}
  .rail,.tabs{display:none}
  .notice,.workspace,.settings,.task-page{grid-column:1}
@@ -508,7 +439,7 @@ legend+*{clear:both}
  .tinted .pane{background:var(--gc-canvas)}
  .cover{padding:10px 20px 22px;border-radius:0 0 34px 34px;background:var(--tint)}
  .cover::before,.cover::after{inset:-40px -118px auto auto;width:380px;height:380px}.cover::after{inset:34px -44px auto auto;width:232px;height:232px}
- .sheet{margin:0;padding:0 20px 32px;border-radius:0}
+ .sheet{margin:0;padding:6px 20px 32px;border-radius:0}
  .person-bar{margin-inline:-12px -10px}
  .person-head{margin-top:8px}
  .person-head h2{font-size:clamp(2.5rem,13.5cqi,3.5rem)}
@@ -517,44 +448,26 @@ legend+*{clear:both}
  .actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;max-width:420px;margin-top:20px}
  .actions>*{flex-direction:column;gap:8px;font-size:var(--gc-type-support)}
  .actions span{width:58px;height:58px}
- .kept{flex-wrap:nowrap;gap:6px;padding:14px 0}.joint .icon{width:18px}.kept .mark{width:30px;height:30px}.kept>div{gap:8px;min-width:0}.kept small{display:none}
- .kept .tonal{padding-inline:14px;white-space:nowrap}
  .tinted .editor .task-bar{padding:10px 14px 6px 20px}
  .editor .cover{padding-top:4px}
  .photo-editor{flex:1 1 100%;grid-template-columns:auto minmax(0,1fr);justify-items:start;align-items:center;text-align:start;gap:16px}
  .photo-editor .avatar-large{width:84px;height:84px;font-size:1.875rem}.photo-editor .photo-buttons{justify-content:start}
- .choices,.choose .choices{flex-direction:column;gap:0}.choices label,.choose .choices label{flex-basis:auto;order:0}.save-in .choices label{flex-direction:row-reverse}.save-in .choices label>span:last-child{flex:1}.save-in .choices .marks{flex:0 0 72px}.save-in .choices label>.marks{order:3}.save-in .choices label>span:last-child{order:2}.save-in .choices input{order:1}
- .slim .person-bar{margin-inline:-12px 0}.slim .avatar-large{width:64px;height:64px;font-size:1.5rem}
- .pick-one{flex:1;flex-direction:row-reverse;justify-content:space-between}
- .plain-last{flex-direction:column}.plain-last .spacer{display:none}.plain-last button{justify-content:center;min-height:48px}
  /* Held by the page, which is as tall as what is visible. Fixed to the window, Firefox on Android puts its address bar over it. */
  .bar{position:absolute;z-index:var(--gc-z-lens);inset:auto 16px 16px;max-width:440px;margin-inline:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:6px;border:1px solid var(--gc-outline-soft);border-radius:26px;background:var(--gc-lens-solid);box-shadow:var(--gc-shadow-2)}
  .bar button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:54px;padding:4px;border-color:transparent;border-radius:20px;background:transparent;font-size:.75rem;font-weight:600}
  .bar button[aria-current]{background:var(--gc-brand-container)}
- .question.show-sheet{margin:auto 0 0;inline-size:100vw;max-inline-size:100vw;border-end-start-radius:0;border-end-end-radius:0;border-start-start-radius:34px;border-start-end-radius:34px}
  .move>div{padding:26px 24px}
  .signed-out{padding:28px 0}
  .book-page{flex:1;padding:36px 24px 28px 28px;border-radius:0 40px 40px 0;align-content:flex-start;gap:28px}
  .welcome{flex:1 1 100%;display:grid;grid-template-columns:60px minmax(0,1fr);gap:2px 16px;align-items:center}
  .welcome .brand-icon{width:60px;height:60px;grid-row:1/3}.welcome h1{margin:0;font-size:2.375rem;letter-spacing:-.045em;line-height:1.05}.welcome p{margin:0;font-size:var(--gc-type-support)}
- .doors{flex:1 1 100%}.door .mark{width:42px;height:42px}.door h2{font-size:1.375rem}
+ .doors{flex:1 1 100%}
  .thumb-index{flex-basis:50px;position:sticky;top:0;max-height:100dvh;padding:62px 8px 62px 0}.thumb-index span{padding:0;justify-content:center;font-size:1.1875rem;border-radius:0 14px 14px 0}
 }
 @supports(backdrop-filter:blur(1px)){@media(max-width:719px) and (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) and (forced-colors:none){.bar{background:var(--gc-lens-fill);backdrop-filter:blur(var(--gc-blur-lens)) saturate(1.3)}}}
 @container(max-width:520px){.value-options{flex:1 1 100%;flex-wrap:wrap}.value-options>label:first-child{flex:1 1 90px}.value-options select{width:100%}}
 /* The comparison becomes a list when its own room is narrow, on a phone or beside the list. */
-@container(max-width:680px){
- .compare :is(table,tbody,tr,td,th){display:block}
- .compare thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- .compare tr{position:relative;padding:14px 0;border-bottom:1px solid var(--gc-outline-soft)}
- .compare tbody :is(th,td){height:auto;padding:0;border:0}
- .compare tbody th{min-height:44px;display:flex;align-items:center;color:var(--gc-text-soft);font-size:var(--gc-type-support)}
- .compare tbody th .icon{display:none}
- .compare tbody td:not(:last-child){display:flex;align-items:center;gap:12px;min-height:46px}
- .compare tbody td>.mark{display:block;width:24px;height:24px}
- .compare tbody td:last-child{position:absolute;inset:14px 0 auto auto}.compare td:last-child small{line-height:44px}
-}
-@container(max-width:700px){.pair-head{display:none}.pairs li{grid-template-columns:minmax(0,1fr)}.pairs p{display:flex;justify-content:flex-start}.pairs .row{justify-content:flex-start}.server-head{flex-wrap:wrap}.state{order:3;flex:1 1 100%;padding-inline-start:64px}}
+@container(max-width:700px){.server-head{flex-wrap:wrap}.state{order:3;flex:1 1 100%;padding-inline-start:64px}}
 @container(max-width:400px){.task-bar{flex-wrap:nowrap;gap:8px}.task-bar h2{flex:1;min-width:0;font-size:1.25rem}.task-bar>div{flex:none;flex-wrap:nowrap}.task-bar button{padding-inline:14px}}
 /* With little height, or a very large zoom, the list header scrolls away with the list. */
 @media(max-height:460px){.list-pane{overflow:auto}.list-scroll{flex:none;overflow:visible}.list-scroll h3{position:static}.rail{overflow:auto}.rail nav{flex:none;overflow:visible}.strip-letters{display:none}}

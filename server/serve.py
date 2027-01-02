@@ -1,4 +1,4 @@
-"""Bounded same-origin CardDAV gateway; one or two fixed TLS upstreams, no credential persistence."""
+"""Bounded same-origin CardDAV gateway to GoreeCloud DAV; one fixed TLS upstream, no credential persistence."""
 import base64
 import binascii
 import http.client
@@ -32,17 +32,14 @@ def web_origin(value, local):
     if not match or not 1 <= int(match[2]) <= 65535:
         raise ValueError("A local copy needs http://localhost and a port")
     return value, match[1]
-def fixed_upstreams(settings):
-    """[(place, origin, host, port)]. The only servers a request can ever reach. Radicale comes first.
+def fixed_upstream(settings):
+    """(origin, host, port) of GoreeCloud DAV, the only server a request can ever reach.
 
-    GC_CONTACTS_UPSTREAM is the contacts server that this app has always had. GC_CONTACTS_DAV_UPSTREAM adds
-    GoreeCloud DAV beside it. One address for both would show everybody twice, so that is refused."""
-    found = [("radicale", *configured_origin(settings.get("GC_CONTACTS_UPSTREAM", "")))]
-    if settings.get("GC_CONTACTS_DAV_UPSTREAM"):
-        found.append(("dav", *configured_origin(settings["GC_CONTACTS_DAV_UPSTREAM"])))
-        if found[0][1] == found[1][1]:
-            raise ValueError("The two contacts servers need different addresses")
-    return found
+    Versions before 0.1.29 named their server GC_CONTACTS_UPSTREAM, and that was often a Radicale. Using it silently
+    would send passwords to another server than the one meant now, so an old setting stops the start."""
+    if settings.get("GC_CONTACTS_UPSTREAM"):
+        raise ValueError("GC_CONTACTS_UPSTREAM is no longer used. Name your GoreeCloud DAV in GC_CONTACTS_DAV_UPSTREAM")
+    return configured_origin(settings.get("GC_CONTACTS_DAV_UPSTREAM", ""))
 ROOT = Path(__file__).resolve().parents[1] / "web" / "dist"
 LIMIT = 16 * 1024 * 1024
 REQUEST_LIMIT = 1024 * 1024
@@ -102,7 +99,7 @@ class BoundedServer(ThreadingHTTPServer):
     request_queue_size = 16
 
     def __init__(self, address, handler, workers=16):
-        self.upstreams = fixed_upstreams(os.environ)
+        self.upstream = fixed_upstream(os.environ)
         self.public_origin, self.only_host = web_origin(os.environ.get("GC_CONTACTS_PUBLIC_ORIGIN", ""),
                                                         os.environ.get("GC_CONTACTS_LOCAL_ONLY") == "1")
         self.slots = threading.BoundedSemaphore(workers)
@@ -179,8 +176,7 @@ class Handler(SimpleHTTPRequestHandler):
     def name_server(self):
         """The contacts servers this gateway works with. The app shows them, so nobody has to know and type them.
         "server" is for a page that was opened before there could be two."""
-        places = [{"place": place, "server": origin} for place, origin, _, _ in self.server.upstreams]
-        data = json.dumps({"server": places[0]["server"], "places": places}).encode()
+        data = json.dumps({"server": self.server.upstream[0]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
@@ -225,11 +221,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(403)
             return
         origin = self.headers.get("Origin")
-        # The app names the server that this password belongs to. It only chooses from the fixed list, letter for
-        # letter, so a password never goes to the other server and an unknown name is never contacted.
+        # The app names the server that this password belongs to. It has to be the one server this gateway serves, letter for
+        # letter, so a password never goes to another server.
         wanted = self.headers.get("X-GC-DAV-Origin")
-        chosen = [(host, port) for _, known, host, port in self.server.upstreams if known == wanted]
-        if len(chosen) != 1 or (origin is not None and origin != self.server.public_origin):
+        known, host, port = self.server.upstream
+        if wanted != known or (origin is not None and origin != self.server.public_origin):
             self.send_error(403)
             return
         if self.headers.get("Transfer-Encoding") or self.headers.get("Expect"):
@@ -273,7 +269,7 @@ class Handler(SimpleHTTPRequestHandler):
             if self.command in ("PROPFIND", "REPORT", "MKCOL") and (b"\0" in body or re.search(rb"<!\s*(DOCTYPE|ENTITY)", body, re.I)):
                 self.send_error(400)
                 return
-            conn = http.client.HTTPSConnection(*chosen[0], timeout=25)
+            conn = http.client.HTTPSConnection(host, port, timeout=25)
             conn.request(self.command, self.path[4:], body=body, headers=headers)
             r = conn.getresponse()
             if 300 <= r.status < 400:

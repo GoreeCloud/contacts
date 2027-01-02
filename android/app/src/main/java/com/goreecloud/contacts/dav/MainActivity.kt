@@ -111,7 +111,6 @@ class MainActivity:ComponentActivity(){
  var choosingImport by remember{mutableStateOf(false)}
  var importBook by remember{mutableStateOf("")}
  var old by remember{mutableStateOf<Card?>(null)};var draft by remember{mutableStateOf<Card?>(null)}
- var bookName by remember{mutableStateOf("")};var newBook by remember{mutableStateOf(false)}
  var discardEdit by remember{mutableStateOf(false)}
  var editConflict by remember{mutableStateOf(false)}
  var latestConflict by remember{mutableStateOf<Card?>(null)}
@@ -183,12 +182,12 @@ class MainActivity:ComponentActivity(){
       pendingBatch=Triple(target,items,BulkImport.plan(items,fresh))
     }
  }
- val autoAllowed=manageCards==null&&autoRefresh&&foreground&&client!=null&&book.isNotBlank()&&directoryLoaded&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&!backupOpen&&recoveryFile==null&&recoveryReview==null&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()
+ val autoAllowed=manageCards==null&&autoRefresh&&foreground&&client!=null&&book.isNotBlank()&&directoryLoaded&&!busy&&!settingsOpen&&old==null&&draft==null&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&!backupOpen&&recoveryFile==null&&recoveryReview==null&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()
  LaunchedEffect(autoAllowed,client,book,directoryRead){
     if(autoAllowed&&directoryRead.phase==DirectoryRead.Phase.READY){
        val remaining=DirectoryRead.AUTO_INTERVAL_MS-(System.currentTimeMillis()-(directoryRead.lastSuccess?:System.currentTimeMillis())).coerceIn(0,DirectoryRead.AUTO_INTERVAL_MS)
        delay(remaining)
-       if(manageCards==null&&foregroundNow()&&autoRefresh&&!busy&&!settingsOpen&&old==null&&draft==null&&!newBook&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&!backupOpen&&recoveryFile==null&&recoveryReview==null&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()&&directoryRead.autoDue(System.currentTimeMillis())){
+       if(manageCards==null&&foregroundNow()&&autoRefresh&&!busy&&!settingsOpen&&old==null&&draft==null&&!choosingImport&&!photoChoosing&&pendingImport==null&&pendingBatch==null&&pendingExport==null&&!exportConfirm&&!backupOpen&&recoveryFile==null&&recoveryReview==null&&shareFields==null&&transferMode==null&&!confirmDelete&&!discardEdit&&!showActions&&!expanded&&!showOptions&&!jumpOpen&&query.isBlank()&&directoryRead.autoDue(System.currentTimeMillis())){
           val current=client
           if(current!=null)task{load(current,book,automatic=true)}
        }
@@ -240,7 +239,7 @@ class MainActivity:ComponentActivity(){
    Column(Modifier.weight(1f)){
       Text("GOREECLOUD",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
       Text("Contacts",style=if(client==null)MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall)
-      if(client==null)Text("Private address books · Radicale",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      if(client==null)Text("Private address books · GoreeCloud DAV",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
    if(client!=null)TextButton(enabled=!busy&&!choosingImport,onClick={settingsOpen=true}){GcGlyph(R.drawable.gc_settings,null,Modifier.size(20.dp));Spacer(Modifier.width(4.dp));Text("Settings")}
  }
@@ -252,8 +251,8 @@ class MainActivity:ComponentActivity(){
    ElevatedCard(Modifier.fillMaxWidth().weight(1f),shape=RoundedCornerShape(28.dp)){
    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
    Text("Your private directory",style=MaterialTheme.typography.headlineSmall)
-   Text("Connect to your own Radicale address books.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-   OutlinedTextField(server,{server=it.take(2048)},label={Text("HTTPS CardDAV server")},placeholder={Text("https://carddav.example")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
+   Text("Sign in to your GoreeCloud DAV with a device password that you made for this app.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+   OutlinedTextField(server,{server=it.take(2048)},label={Text("DAV address")},placeholder={Text("https://dav.example")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
    OutlinedTextField(user,{user=it},label={Text("Username")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
    OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
    Text("Session only. No contacts permission, local contact upload, or persistent password storage.")
@@ -266,7 +265,7 @@ class MainActivity:ComponentActivity(){
     },username=user,serverOrigin=c.serverOrigin,bookName=books.find{it.href==book}?.name.orEmpty(),bookAvailable=book.isNotEmpty()&&!choosingImport,busy=busy,readStatus=directoryRead.label(),autoRefresh=autoRefresh,onAutoRefresh={autoRefresh=it},
     onBack={settingsOpen=false},onRefresh={task{
        val fresh=withContext(Dispatchers.IO){c.books()};books=fresh;val target=fresh.firstOrNull{it.href==book}?.href?:fresh.firstOrNull()?.href.orEmpty();load(c,target)
-    }},onCreateBook={settingsOpen=false;newBook=true},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},onBackup={if(pendingExport==null&&!busy)backupOpen=true},onRecover={
+    }},onImport={chooseImport(false)},onBulk={chooseImport(true)},onExport={prepareExport(c)},onBackup={if(pendingExport==null&&!busy)backupOpen=true},onRecover={
        if(!busy&&!choosingImport&&book.isNotEmpty()){
           importBook=book;choosingImport=true
           try{recoveryLauncher.launch(arrayOf("application/octet-stream","*/*"))}catch(e:Exception){choosingImport=false;importBook="";message="No compatible document chooser."}
@@ -333,7 +332,7 @@ class MainActivity:ComponentActivity(){
       if(!canReplacePhoto)Text("Photo replacement is unavailable for vCard 4.0 on this server.",style=MaterialTheme.typography.bodySmall)
       if(data.photoEdit==null&&hasPhoto&&remember(data.raw){PhotoProperty.fromRaw(data.raw)==null})
           Text("Existing photo is preserved but not displayed. Replace or remove only if you intend to change it.",style=MaterialTheme.typography.bodySmall)
-      if(data.photoEdit?.isNotEmpty()==true)Text("Photo will be saved to Radicale with this contact.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      if(data.photoEdit?.isNotEmpty()==true)Text("Photo will be saved to GoreeCloud DAV with this contact.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
    CompactContactField(data.name,{draft=data.copy(name=it)},if(data.group)"Group name" else "Name",enabled=!busy)
    if(!data.group)EditorSection("Name details","First, middle, last, prefix and suffix",false){
@@ -366,7 +365,7 @@ class MainActivity:ComponentActivity(){
       EditorSection("Organization and privacy",listOfNotNull("Favorite".takeIf{data.favorite},"Archived".takeIf{data.archived}).joinToString(" · ").ifBlank{"Favorite or archive"},false){
          Row{Checkbox(checked=data.favorite,onCheckedChange={draft=data.copy(favorite=it)},enabled=!busy);Text("Favorite contact",Modifier.padding(top=12.dp))}
          Row{Checkbox(checked=data.archived,onCheckedChange={draft=data.copy(archived=it)},enabled=!busy);Text("Archive contact",Modifier.padding(top=12.dp))}
-         Text("Archive preserves the Radicale contact. Other CardDAV clients may still display it.",style=MaterialTheme.typography.bodySmall)
+         Text("Archive keeps the contact in GoreeCloud DAV. Other contacts apps may still display it.",style=MaterialTheme.typography.bodySmall)
       }
       EditorSection("Postal addresses",if(data.addresses.isEmpty())"Add a mailing address" else "${data.addresses.size} addresses",false){
       if(data.unsupportedAddresses>0)Text("${data.unsupportedAddresses} advanced imported addresses preserved but not editable here.")
@@ -444,13 +443,11 @@ class MainActivity:ComponentActivity(){
          }
          DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
             books.forEach{b->DropdownMenuItem(text={Column{Text(ContactPresentation.bookLabel(b.name));Text(b.name,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}},trailingIcon={if(b.href==book)GcGlyph(R.drawable.gc_check,"Selected")},onClick={expanded=false;filter="all";mode="any";query="";task{load(c,b.href)}})}
-            DropdownMenuItem(text={Text("New address book")},leadingIcon={GcGlyph(R.drawable.gc_plus,null)},onClick={expanded=false;newBook=true})
          }
       }
       Box{
          IconButton(enabled=!busy&&!choosingImport,onClick={showActions=true}){GcGlyph(R.drawable.gc_more,"Actions")}
          DropdownMenu(expanded=showActions,onDismissRequest={showActions=false}){
-            DropdownMenuItem(text={Text("New address book")},leadingIcon={GcGlyph(R.drawable.gc_plus,null)},onClick={showActions=false;newBook=true})
             DropdownMenuItem(text={Text("New group")},leadingIcon={GcGlyph(R.drawable.gc_users,null)},enabled=book.isNotEmpty(),onClick={showActions=false;old=null;draft=Card(group=true)})
             DropdownMenuItem(text={Text("Refresh")},leadingIcon={GcGlyph(R.drawable.gc_sync,null)},enabled=book.isNotEmpty(),onClick={showActions=false;task{load(c,book)}})
             DropdownMenuItem(text={Text("Manage contacts")},leadingIcon={GcGlyph(R.drawable.gc_users,null)},enabled=directoryLoaded&&BulkManage.available(shown).isNotEmpty(),onClick={showActions=false;manageCards=shown.filter{card->BulkManage.actions.any{BulkManage.eligible(card,it.first)}}})
@@ -470,7 +467,7 @@ class MainActivity:ComponentActivity(){
       }
    }
    if(books.isEmpty()){
-      ElevatedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp)){Column(Modifier.padding(20.dp)){Text("No address books",style=MaterialTheme.typography.titleLarge);Text("Create one to begin.");Button(enabled=!busy,onClick={newBook=true}){Text("New address book")}}}
+      ElevatedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp)){Column(Modifier.padding(20.dp)){Text("No address books",style=MaterialTheme.typography.titleLarge);Text("Add one in GoreeCloud DAV, then refresh.")}}
    }else {
       TextField(query,{query=it},colors=TextFieldDefaults.colors(focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedContainerColor=MaterialTheme.colorScheme.surface,focusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent,unfocusedIndicatorColor=androidx.compose.ui.graphics.Color.Transparent),placeholder={Text(if(filter=="groups")"Search groups" else "Search contacts")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy,shape=RoundedCornerShape(28.dp),leadingIcon={GcGlyph(R.drawable.gc_search,null)},trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""},enabled=!busy){GcGlyph(R.drawable.gc_close,"Clear search")}})
       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -548,7 +545,6 @@ class MainActivity:ComponentActivity(){
          GoreeDestination("archive","Archive"){GcGlyph(R.drawable.gc_folder,null)}
       ),selectedId=if(filter.startsWith("g:"))"groups" else if(filter=="trash")"all" else filter,onDestinationSelected={id->if(!busy){filter=id;mode="any";query=""}})
    }
-   if(newBook)AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)newBook=false},title={Text("Create address book")},text={OutlinedTextField(bookName,{bookName=it},label={Text("Name")})},confirmButton={Button(enabled=!busy&&bookName.isNotBlank(),onClick={task{val b=withContext(Dispatchers.IO){c.createBook(bookName)};books=withContext(Dispatchers.IO){c.books()};newBook=false;bookName="";filter="all";load(c,b)}}){Text("Create")}},dismissButton={TextButton(onClick={newBook=false},enabled=!busy){Text("Cancel")}})
  }
  if(discardEdit&&draft!=null){
     AlertDialog(properties=captureDialogProperties,onDismissRequest={discardEdit=false},title={Text("Discard changes?")},text={Text("Unsaved changes will be lost.")},confirmButton={TextButton(onClick={discardEdit=false;draft=null;editConflict=false;latestConflict=null;conflictRead=false}){Text("Discard")}},dismissButton={TextButton(onClick={discardEdit=false}){Text("Keep editing")}})
@@ -561,7 +557,7 @@ class MainActivity:ComponentActivity(){
        Text("${items.size} contacts · ${plan.ready.size} new · ${plan.skipped.size} existing UID matches")
        val skipped=plan.skipped.map{it.uid}.toSet()
        items.forEach{Text(it.name+" — "+if(it.uid in skipped)"Skip existing" else "Add")}
-       Text("All fields including private metadata go to Radicale. No overwrite. Individual cards only. Stops on first failure and may partially complete. Refresh before retrying.")
+       Text("All fields including private metadata go to GoreeCloud DAV. No overwrite. Individual cards only. Stops on first failure and may partially complete. Refresh before retrying.")
     }},confirmButton={Button(enabled=!busy&&target==book,onClick={task{
        pendingBatch=null
        val result=withContext(Dispatchers.IO){c.importBatch(target,items)}
@@ -582,7 +578,7 @@ class MainActivity:ComponentActivity(){
  }
  if(pendingImport!=null&&c!=null){
     val (target,card)=pendingImport!!
-    AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)pendingImport=null},title={Text("Import contact?")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Address book: "+(books.find{it.href==target}?.name?:target));Text(card.name);Text(card.email.joinToString(", ").ifEmpty{"No email"});Text(card.phone.joinToString(", ").ifEmpty{"No phone"});Text("All supplied fields, including private notes and metadata, will be sent to Radicale. Existing UID matches are rejected; no overwrite.")}},confirmButton={Button(enabled=!busy&&target==book,onClick={task{withContext(Dispatchers.IO){c.importCard(target,card)};pendingImport=null;filter="all";mode="any";query="";load(c,target);message="Contact imported."}}){Text("Import contact")}},dismissButton={TextButton(enabled=!busy,onClick={pendingImport=null}){Text("Cancel")}})
+    AlertDialog(properties=captureDialogProperties,onDismissRequest={if(!busy)pendingImport=null},title={Text("Import contact?")},text={Column(Modifier.verticalScroll(rememberScrollState())){Text("Address book: "+(books.find{it.href==target}?.name?:target));Text(card.name);Text(card.email.joinToString(", ").ifEmpty{"No email"});Text(card.phone.joinToString(", ").ifEmpty{"No phone"});Text("All supplied fields, including private notes and metadata, will be sent to GoreeCloud DAV. Existing UID matches are rejected; no overwrite.")}},confirmButton={Button(enabled=!busy&&target==book,onClick={task{withContext(Dispatchers.IO){c.importCard(target,card)};pendingImport=null;filter="all";mode="any";query="";load(c,target);message="Contact imported."}}){Text("Import contact")}},dismissButton={TextButton(enabled=!busy,onClick={pendingImport=null}){Text("Cancel")}})
  }
  if(recoveryFile!=null&&c!=null){
     val (target,uri)=recoveryFile!!
@@ -623,7 +619,7 @@ class MainActivity:ComponentActivity(){
        }
        val skipped=review.plan.skipped.map{it.uid}.toSet()
        review.data.contacts.forEach{Text(it.name+" — "+if(it.uid in skipped)"Skip existing" else "Add")}
-       Text("Only reviewed missing individual contacts will be sent to Radicale, including private fields and original Trash/archive status. Existing UIDs are rechecked. No overwrite. Stops on first failure; partial completion possible.")
+       Text("Only reviewed missing individual contacts will be sent to GoreeCloud DAV, including private fields and original Trash/archive status. Existing UIDs are rechecked. No overwrite. Stops on first failure; partial completion possible.")
        if(!review.canRestore)Text("Recovery requires 1–50 missing supported contacts totaling at most 4 MiB. Larger recoveries are not supported yet.")
     }},confirmButton={Button(enabled=!busy&&review.target==book&&review.canRestore,onClick={task{
        recoveryReview=null
@@ -643,7 +639,7 @@ class MainActivity:ComponentActivity(){
        Text("Includes all contacts, groups, Trash and private fields from a fresh server read. Only encrypted bytes are saved. Recovery can add missing supported individual contacts and separately restore simple groups with verified active members. Unsupported records are excluded. A lost passphrase cannot be recovered.")
        OutlinedTextField(pass,{if(it.length<=256)pass=it},label={Text("Backup passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=!busy)
        OutlinedTextField(confirmPass,{if(it.length<=256)confirmPass=it},label={Text("Confirm backup passphrase")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true,enabled=!busy)
-       Text("Use a unique passphrase of at least 12 characters, not your Radicale password.")
+       Text("Use a unique passphrase of at least 12 characters, not your device password.")
     }},confirmButton={Button(enabled=valid&&!busy&&pendingExport==null&&book.isNotEmpty(),onClick={
        val secret=pass.toCharArray();val target=book;closeBackup()
        task{try{
@@ -706,7 +702,7 @@ class MainActivity:ComponentActivity(){
     val permanent=prior.group||prior.trashed
     AlertDialog(properties=captureDialogProperties,onDismissRequest={confirmDelete=false},
        title={Text(if(permanent)"Permanently delete?" else "Move to Trash?")},
-       text={Text(if(prior.group)"Delete this group, not its contacts." else if(permanent)"Remove this contact from Radicale permanently. Group references may remain. This cannot be undone here." else "Hide this contact from normal GoreeCloud directories. Restore it from Trash at any time. Other CardDAV clients may still display it.")},
+       text={Text(if(prior.group)"Delete this group, not its contacts." else if(permanent)"Remove this contact from GoreeCloud DAV permanently. Group references may remain. This cannot be undone here." else "Hide this contact from normal GoreeCloud directories. Restore it from Trash at any time. Other CardDAV clients may still display it.")},
        confirmButton={Button(enabled=!busy,onClick={confirmDelete=false;task{
           withContext(Dispatchers.IO){if(permanent)c.remove(book,prior) else c.save(book,prior.copy(trashed=true),prior)}
           old=null;draft=null;load(c,book);message=if(permanent)"Deleted permanently." else "Moved to Trash."

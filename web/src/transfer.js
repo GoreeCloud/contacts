@@ -2,7 +2,7 @@ import {labeledRows} from "./cards.js";
 import {phoneKey} from "./directory.js";
 export const eligible=c=>!!c&&!c.group&&!c.trashed&&!c.archived&&!!c.uid&&!!c.href;
 export function transferPlan(source,target=null){
- if(!eligible(source)||target&&(!eligible(target)||source.href===target.href&&source.place===target.place||source.uid===target.uid))throw Error("Unsupported contact transfer.");
+ if(!eligible(source)||target&&(!eligible(target)||source.href===target.href||source.uid===target.uid))throw Error("Unsupported contact transfer.");
  let skipped=0;
  function additions(k){
   const identity=s=>k==="TEL"?(phoneKey(s)||s.trim()):s.trim().toLowerCase();

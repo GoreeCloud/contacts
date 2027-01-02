@@ -8,7 +8,7 @@ import {eligible} from "./transfer.js";
 import {MANAGE_LIMIT,manageEligible,availableActions} from "./bulk-manage.js";
 import {eligibleGroup,groupActions} from "./group-membership.js";
 import {withinRecoveryLimits} from "./backup-recovery.js";
-import {bookOf,cardId} from "./places.js";
+import {bookOf} from "./book.js";
 
 // Everything in the card, as plain text. A preview or a card in Trash offers no links.
 function Contents({card,note}){
@@ -17,7 +17,7 @@ function Contents({card,note}){
   {rows.length>0?<ul className="facts">{rows.map((r,i)=><li key={i}><Icon name={r.icon}/><div><strong>{r.shown}</strong><small>{r.label}</small></div></li>)}</ul>:<p className="nothing">No phone number, email or other details.</p>}
   {card.note?.trim()&&<section className="note"><h3>Note</h3><p>{card.note.trim()}</p></section>}</>;
 }
-const Into=({books,into,busy,onInto})=>books.length<2?null:<label className="book-choice">Address book<select value={into} disabled={busy} onChange={e=>onInto(e.target.value)}>{books.map(b=><option key={b.id} value={b.id}>{b.label}</option>)}</select></label>;
+const Into=({books,into,busy,onInto})=>books.length<2?null:<label className="book-choice">Address book<select value={into} disabled={busy} onChange={e=>onInto(e.target.value)}>{books.map(b=><option key={b.href} value={b.href}>{b.name}</option>)}</select></label>;
 export function ImportPreview({card,bookName,busy,heading,onConfirm,onCancel,...into}){
  return <section className="panel editor" aria-label="Import preview"><TaskBar title="Import contact?" heading={heading}><button type="button" aria-label="Cancel import" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="primary" aria-label="Import contact" disabled={busy} onClick={onConfirm}>Import</button></TaskBar>
   <p className="lead">Into <strong>{bookName}</strong>. Every field in the file is added, including private notes and details not shown here. Nothing already in the book is changed. If this contact is already there, the import is refused.</p><Into busy={busy} {...into}/><Contents card={card}/></section>;
@@ -37,20 +37,20 @@ export function TrashedContact({card,busy,heading,onRestore,onCancel,onDelete}){
 export function ManagePanel({cards,groups,first,busy,onCancel,onApply}){
  const actions=[...availableActions(cards),...groupActions(cards,groups)];
  const [target,Target]=S("");
- const group=groups.find(g=>eligibleGroup(g)&&cardId(g)===target);
+ const group=groups.find(g=>eligibleGroup(g)&&g.href===target);
  const targets=groups.filter(eligibleGroup);
  const [selected,Select]=S(first?.ids||[]),[action,Action]=S(first&&actions.some(([id])=>id===first.action)?first.action:actions[0][0]),[preview,Preview]=S(false);
  const groupAction=action.startsWith("group-");
  // A group is kept in one address book, so only people from the same one can be in it.
- const candidates=cards.filter(c=>groupAction?eligible(c)&&(!group||c.place===group.place&&bookOf(c)===bookOf(group)):manageEligible(c,action));
- const chosen=candidates.filter(c=>selected.includes(cardId(c)));
+ const candidates=cards.filter(c=>groupAction?eligible(c)&&(!group||bookOf(c)===bookOf(group)):manageEligible(c,action));
+ const chosen=candidates.filter(c=>selected.includes(c.href));
  return <section className="panel settings-panel task-page" aria-label="Manage contacts">
   <TaskBar title={preview?"Review changes":"Manage contacts"}>{preview?<button type="button" aria-label="Back to selection" disabled={busy} onClick={()=>Preview(false)}>Back</button>:<button type="button" aria-label="Cancel management" disabled={busy} onClick={onCancel}>Cancel</button>}<button type="button" className="primary" aria-label={preview?"Confirm changes":"Review selection"} disabled={busy||!chosen.length||groupAction&&!group} onClick={()=>preview?onApply(chosen,action,group):Preview(true)}>{preview?"Confirm":"Review"}</button></TaskBar>
-  {!preview?<><div className="field-grid"><label>Action<select value={action} disabled={busy} onChange={e=>{Action(e.target.value);Select([]);Target("")}}>{actions.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>{groupAction&&<label>Target group<select value={target} disabled={busy} onChange={e=>Target(e.target.value)}><option value="">Choose group</option>{targets.map(g=><option key={cardId(g)} value={cardId(g)}>{g.name}</option>)}</select></label>}</div>
-   <div className="row between"><p aria-live="polite">{chosen.length} of {MANAGE_LIMIT} maximum selected</p><div><button type="button" disabled={busy} onClick={()=>Select(candidates.slice(0,MANAGE_LIMIT).map(cardId))}>Select first {MANAGE_LIMIT}</button><button type="button" disabled={busy||!chosen.length} onClick={()=>Select([])}>Clear selection</button></div></div>
-   <ul className="pick">{candidates.map(c=><li key={cardId(c)}><label><input type="checkbox" checked={selected.includes(cardId(c))} disabled={busy||!selected.includes(cardId(c))&&chosen.length>=MANAGE_LIMIT} onChange={e=>Select(v=>e.target.checked?[...v,cardId(c)]:v.filter(h=>h!==cardId(c)))}/><Avatar card={c}/><span>{c.name}</span></label></li>)}</ul></>
+  {!preview?<><div className="field-grid"><label>Action<select value={action} disabled={busy} onChange={e=>{Action(e.target.value);Select([]);Target("")}}>{actions.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>{groupAction&&<label>Target group<select value={target} disabled={busy} onChange={e=>Target(e.target.value)}><option value="">Choose group</option>{targets.map(g=><option key={g.href} value={g.href}>{g.name}</option>)}</select></label>}</div>
+   <div className="row between"><p aria-live="polite">{chosen.length} of {MANAGE_LIMIT} maximum selected</p><div><button type="button" disabled={busy} onClick={()=>Select(candidates.slice(0,MANAGE_LIMIT).map(c=>c.href))}>Select first {MANAGE_LIMIT}</button><button type="button" disabled={busy||!chosen.length} onClick={()=>Select([])}>Clear selection</button></div></div>
+   <ul className="pick">{candidates.map(c=><li key={c.href}><label><input type="checkbox" checked={selected.includes(c.href)} disabled={busy||!selected.includes(c.href)&&chosen.length>=MANAGE_LIMIT} onChange={e=>Select(v=>e.target.checked?[...v,c.href]:v.filter(h=>h!==c.href))}/><Avatar card={c}/><span>{c.name}</span></label></li>)}</ul></>
   :<><p className="lead"><strong>{actions.find(([id])=>id===action)[1]}</strong>{groupAction&&<>: {group?.name}. One conditional group update. Contact records are not changed.</>}{action==="restore"&&<>. Each contact returns to its previous active or archived state.</>}</p><p className="quiet">Nobody is deleted. If one change fails, the rest are not tried, and you see how far it got.</p>
-   <ul className="people">{chosen.map(c=><li key={cardId(c)}><Avatar card={c}/><strong>{c.name}</strong></li>)}</ul></>}
+   <ul className="people">{chosen.map(c=><li key={c.href}><Avatar card={c}/><strong>{c.name}</strong></li>)}</ul></>}
  </section>;
 }
 
@@ -85,7 +85,7 @@ export function RecoveryPanel({bookName,disabled,onPreview,onRestore,onGroup}){
 }
 export function About(){
  const repo="https://github.com/GoreeCloud/contacts",out={target:"_blank",rel:"noopener noreferrer"};
- return <section><div className="about"><img src="/assets/contacts-icon.svg" alt="" width="56" height="56"/><div><strong>GoreeCloud Contacts 0.1.28</strong><p>Development preview · Web</p></div></div>
+ return <section><div className="about"><img src="/assets/contacts-icon.svg" alt="" width="56" height="56"/><div><strong>GoreeCloud Contacts 0.1.29</strong><p>Development preview · Web</p></div></div>
   <ul className="links"><li><a href={repo+"/blob/main/README.md"} {...out}>Help and features<Icon name="external"/></a></li><li><a href={repo+"/issues/new"} {...out}>Report a problem or ask for a feature<Icon name="external"/></a></li><li><a href={repo} {...out}>Source code<Icon name="external"/></a></li><li><a href={repo+"/blob/main/LICENSE"} {...out}>License<Icon name="external"/></a></li><li><a href="/assets/keyline-LICENSE.txt" {...out}>Keyline Icons license<Icon name="external"/></a></li></ul>
   <p className="quiet">These links open GitHub, except the last. Reports there are public, so leave out names, numbers and addresses.</p></section>;
 }

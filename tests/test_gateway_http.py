@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from server.serve import BoundedServer, Handler, configured_origin
 
-FIXTURE = {"GC_CONTACTS_UPSTREAM": "https://carddav.example", "GC_CONTACTS_PUBLIC_ORIGIN": "https://contacts.example"}
+FIXTURE = {"GC_CONTACTS_DAV_UPSTREAM": "https://carddav.example", "GC_CONTACTS_PUBLIC_ORIGIN": "https://contacts.example"}
 
 AUTH = "Basic " + base64.b64encode(b"alice:synthetic-only").decode()
 BOOK = "/dav/alice/book/"
@@ -17,8 +17,10 @@ XML = b'<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfin
 VCARD = b"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:test\r\nFN:Fixture\r\nEND:VCARD\r\n"
 
 class HttpGateway(unittest.TestCase):
+    settings = FIXTURE
+
     def setUp(self):
-        with patch.dict(os.environ, FIXTURE):
+        with patch.dict(os.environ, self.settings):
             self.server = BoundedServer(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -58,7 +60,7 @@ class HttpGateway(unittest.TestCase):
 
     def test_names_its_servers(self):
         status, headers, body = self.req("GET", "/server.json", extra={"Authorization": ""})
-        self.assertEqual((status, body), (200, b'{"server": "https://carddav.example", "places": [{"place": "radicale", "server": "https://carddav.example"}]}'))
+        self.assertEqual((status, body), (200, b'{"server": "https://carddav.example"}'))
         self.assertEqual((headers["Content-Type"], headers["Cache-Control"]), ("application/json", "no-store"))
         self.assertEqual(self.req("GET", "/server.json?x=1")[0], 404)
         self.factory.assert_not_called()
@@ -106,16 +108,16 @@ class HttpGateway(unittest.TestCase):
         for value in ("http://other.example","https://user:pass@other.example","https://other.example/path","https://other.example:99999"):
             with self.assertRaises(ValueError):
                 configured_origin(value)
-        with patch.dict(os.environ, {"GC_CONTACTS_UPSTREAM":"https://other.example:8443","GC_CONTACTS_PUBLIC_ORIGIN":"https://web.example"}):
+        with patch.dict(os.environ, {"GC_CONTACTS_DAV_UPSTREAM":"https://other.example:8443","GC_CONTACTS_PUBLIC_ORIGIN":"https://web.example"}):
             other=BoundedServer(("127.0.0.1",0),Handler)
         try:
-            self.assertEqual(other.upstreams[0][2:],("other.example",8443))
-            self.assertNotEqual(other.upstreams[0][1],self.server.upstreams[0][1])
+            self.assertEqual(other.upstream[1:],("other.example",8443))
+            self.assertNotEqual(other.upstream[0],self.server.upstream[0])
         finally:
             other.server_close()
 
     def test_local_copy_answers_to_its_own_name_only(self):
-        with patch.dict(os.environ, {"GC_CONTACTS_UPSTREAM": "https://practice", "GC_CONTACTS_PUBLIC_ORIGIN": "http://localhost:8787", "GC_CONTACTS_LOCAL_ONLY": "1"}):
+        with patch.dict(os.environ, {"GC_CONTACTS_DAV_UPSTREAM": "https://practice", "GC_CONTACTS_PUBLIC_ORIGIN": "http://localhost:8787", "GC_CONTACTS_LOCAL_ONLY": "1"}):
             local = BoundedServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=local.serve_forever, daemon=True).start()
         def ask(method, path, headers, body=None):
@@ -139,7 +141,7 @@ class HttpGateway(unittest.TestCase):
 
     def test_plain_http_must_be_asked_for_and_stays_local(self):
         for origin, local in (("http://localhost:8787", ""), ("http://localhost:8787", "yes"), ("https://contacts.example", "1"), ("http://contacts.example:8787", "1"), ("http://127.0.0.1:8787", "1"), ("http://localhost", "1"), ("http://localhost:0", "1"), ("http://localhost:99999", "1"), ("http://localhost:8787/", "1"), ("http://localhost:8787@evil.example", "1")):
-            with patch.dict(os.environ, {"GC_CONTACTS_UPSTREAM": "https://practice", "GC_CONTACTS_PUBLIC_ORIGIN": origin, "GC_CONTACTS_LOCAL_ONLY": local}):
+            with patch.dict(os.environ, {"GC_CONTACTS_DAV_UPSTREAM": "https://practice", "GC_CONTACTS_PUBLIC_ORIGIN": origin, "GC_CONTACTS_LOCAL_ONLY": local}):
                 with self.assertRaises(ValueError, msg=origin):
                     BoundedServer(("127.0.0.1", 0), Handler)
         self.assertIsNone(self.server.only_host)
@@ -155,40 +157,33 @@ class HttpGateway(unittest.TestCase):
         self.upstream.getresponse.return_value.status = 204
         self.assertEqual(self.req("DELETE",CARD,None,{"If-Match":'"a"'})[0],204)
 
-class TwoServers(HttpGateway):
-    """Everything above also holds with GoreeCloud DAV beside the first server, and each server gets only what is meant for it."""
+class OneServer(unittest.TestCase):
+    """A request reaches GoreeCloud DAV at its own address and port, and nothing else."""
 
-    def setUp(self):
-        with patch.dict(os.environ, {"GC_CONTACTS_DAV_UPSTREAM": "https://dav.example:8443"}):
-            super().setUp()
+    settings = FIXTURE | {"GC_CONTACTS_DAV_UPSTREAM": "https://dav.example:8443"}
+    setUp, tearDown, req = HttpGateway.setUp, HttpGateway.tearDown, HttpGateway.req
 
-    def test_names_its_servers(self):
-        self.assertEqual(json.loads(self.req("GET", "/server.json")[2]), {"server": "https://carddav.example", "places": [
-            {"place": "radicale", "server": "https://carddav.example"}, {"place": "dav", "server": "https://dav.example:8443"}]})
-
-    def test_a_request_goes_only_to_the_server_it_names(self):
-        head = {"Content-Type": "application/xml", "Depth": "1"}
-        for origin, target in (("https://dav.example:8443", ("dav.example", 8443)), ("https://carddav.example", ("carddav.example", 443))):
-            self.factory.reset_mock()
-            self.assertEqual(self.req("PROPFIND", "/dav/alice/", XML, head | {"X-GC-DAV-Origin": origin})[0], 207)
-            self.factory.assert_called_once_with(*target, timeout=25)
+    def test_names_its_server(self):
+        self.assertEqual(json.loads(self.req("GET", "/server.json")[2]), {"server": "https://dav.example:8443"})
 
     def test_no_other_name_reaches_a_server(self):
         head = {"Content-Type": "application/xml", "Depth": "1"}
         for origin in ("", "dav", "https://dav.example", "https://dav.example:443", "https://DAV.example:8443", "https://dav.example:8443/",
-                       "https://dav.example:8443, https://carddav.example", "https://evil.example", "http://dav.example:8443", "https://carddav.example:8443"):
+                       "https://dav.example:8443, https://carddav.example", "https://evil.example", "http://dav.example:8443", "https://carddav.example"):
             self.assertEqual(self.req("PROPFIND", "/dav/alice/", XML, head | {"X-GC-DAV-Origin": origin})[0], 403, origin)
         self.factory.assert_not_called()
-
-    def test_a_silent_server_does_not_stop_the_other(self):
-        head = {"Content-Type": "application/xml", "Depth": "1"}
-        self.factory.side_effect = lambda host, port, timeout: Mock(request=Mock(side_effect=OSError)) if host == "dav.example" else self.upstream
-        self.assertEqual(self.req("PROPFIND", "/dav/alice/", XML, head | {"X-GC-DAV-Origin": "https://dav.example:8443"})[0], 502)
-        self.assertEqual(self.req("PROPFIND", "/dav/alice/", XML, head)[0], 207)
+        self.assertEqual(self.req("PROPFIND", "/dav/alice/", XML, head | {"X-GC-DAV-Origin": "https://dav.example:8443"})[0], 207)
+        self.factory.assert_called_once_with("dav.example", 8443, timeout=25)
 
     def test_wrong_settings_do_not_start(self):
-        for bad in ("http://dav.example", "https://carddav.example", "https://carddav.example:443/", "https://CardDAV.example", "https://dav.example/x", "https://127.0.0.1"):
+        for bad in ("", "http://dav.example", "https://dav.example/x", "https://127.0.0.1"):
             with patch.dict(os.environ, FIXTURE | {"GC_CONTACTS_DAV_UPSTREAM": bad}), self.assertRaises(ValueError, msg=bad):
+                BoundedServer(("127.0.0.1", 0), Handler)
+
+    def test_the_setting_of_older_versions_stops_the_start(self):
+        """It often named a Radicale. Passwords must not go there silently, also not when the new setting is there too."""
+        for more in ({}, {"GC_CONTACTS_DAV_UPSTREAM": ""}):
+            with patch.dict(os.environ, FIXTURE | more | {"GC_CONTACTS_UPSTREAM": "https://carddav.example"}), self.assertRaisesRegex(ValueError, "no longer used"):
                 BoundedServer(("127.0.0.1", 0), Handler)
 
 if __name__ == "__main__":
