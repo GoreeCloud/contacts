@@ -1,9 +1,9 @@
 # GoreeCloud Contacts
 
-**Internal document revision:** rev.6  
-**Last edited:** 2027-01-02T00:31:02+00:00
+**Internal document revision:** rev.7  
+**Last edited:** 2027-01-02T02:03:07+00:00
 
-Privacy-first contacts for the family ecosystem, kept in Radicale, in GoreeCloud DAV or in both at once: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.27 development preview — not a production release.**
+Privacy-first contacts for the family ecosystem, kept in Radicale, in GoreeCloud DAV or in both at once: a React web app and native Kotlin / Jetpack Compose Android app. **0.1.28 development preview — not a production release.**
 
 ![The web app on a computer: one list from two places, letter tabs, and one person shown large with a mark for each place. All people are invented.](docs/images/web-desktop.png)
 
@@ -49,7 +49,7 @@ Privacy-first contacts for the family ecosystem, kept in Radicale, in GoreeCloud
 - Multiple phone/email fields, organization, notes, search and group filtering; refresh explicitly reads the server. ETag conditional changes reject stale writes/deletes.
 - No external cloud, analytics, credentials in source, third-party API calls, device contacts access or automatic device contact uploads.
 - GC UI source adoption: web tokens/components pinned to v1.1.0 (62ba36999a7adde2636e69a6492d129012029a38), Android uses the shared [GoreeCloud UI 1.3.0](https://github.com/GoreeCloud/gc-ui/releases/tag/v1.3.0) library, pinned by checksum; web icons from GC UI and the Keyline set it ships (`web/public/assets/keyline-LICENSE.txt`); MIT licenses retained. Existing Lagoon palette selected on both clients; visual/device acceptance pending.
-- First-party Contacts identity: pinned central Brand Assets commit 76ad94bd496440f67bfee89282d04e64db8821da; exact SVG for header and favicon and source-derived Android vector/adaptive launcher icon. Refreshed responsive directory and editor, native action menu and avatar list, persistent editor action row. Founder visual approval and physical launcher acceptance pending.
+- First-party Contacts identity: the approved icon, The card wheel, from Brand Assets commit 729ccdcdf3212ea327921098df51a6b1b0062f51: the exact files for the page, the browser tab, `/favicon.ico` and Android's launcher, which also has a themed icon. Inside the Android app the same shapes are drawn with their tile. Refreshed responsive directory and editor, native action menu and avatar list, persistent editor action row. Founder visual approval and physical launcher acceptance pending.
 
 - Address books and contacts that other apps saved under names with spaces, `@`, accents or without `.vcf` open and save on both clients. Every address is rewritten to one form and checked by the same rule in the web app, the gateway and Android; names that could point somewhere else are refused.
 - Web contact experience: floating navigation (a rail on a computer, a bar on a phone), a list in lettered parts, and one person or group shown large and read-only, with an explicit Edit. Call, message and email open your own apps, only from plain values and only when pressed. Copy buttons, one-tap favorite and archive with the same revision guard as the editor, arrow keys in the list. Light, dark, high-contrast and reduced-transparency displays. Address-book tools are in the More menu and sorting is beside the search field.

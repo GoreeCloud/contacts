@@ -315,3 +315,14 @@ One answer may hold at most 16 MiB. Both servers always send whole contacts, pho
 - The unit tests were checked with six faults put in on purpose, and each was found. In Chromium, a refresh without changes sends no contact again.
 - The Android app reads in the same way, in `BookReader.kt`. Its unit tests cover the same cases and check that its requests are the ones of the web app, which the real servers answered.
 - Not tested: a slow network, a phone, and the Android app with a real server.
+
+## New app icon (2027-01-01)
+
+The founder chose The card wheel and approved all of its versions on January 1, 2027. The files are exact copies from Brand Assets.
+
+- `tests/test_brand_assets.py` checks each copy by checksum, that every Android drawing has the same 21 shapes in the same colors and order, and that the page, the browser tab and the launcher use them.
+- The gateway answers `/favicon.ico` without signing in, because password managers look there. Every other address outside its two folders is still refused.
+- In Chromium the page names both tab icons, and all three files load. The pictures in the README were taken again from the real app, with invented people.
+- Drawn again at 512 pixels, Android's layers match the approved drawings exactly, and a round icon cuts nothing.
+- The mark for DAV is DAV's approved yellow version, checked by checksum. The founder chose it on January 1, 2027 from pictures of the real list, in light and dark, beside the white version, which got lost on a light page.
+- Not tested: a real launcher, a real phone, and fetching the icon with a password manager.

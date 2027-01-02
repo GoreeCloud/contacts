@@ -1,7 +1,7 @@
 # GoreeCloud Contacts — Changes
 
-**Internal document revision:** rev.1  
-**Last edited:** 2027-01-02T00:31:02+00:00
+**Internal document revision:** rev.4  
+**Last edited:** 2027-01-02T07:35:33+00:00
 
 Contacts is a development preview. Nothing here is a production release. Dates are in UTC and are the days on which a change was merged.
 
@@ -9,6 +9,8 @@ Contacts is a development preview. Nothing here is a production release. Dates a
 
 ### January 2027
 
+- **New app icon, The card wheel:** a card file on a desk, turned to one person. It is in the web app, in the browser tab, at `/favicon.ico` and on Android, where it also has a themed version.
+- **The mark for DAV shows DAV's current icon,** in yellow, instead of its earlier orange one. [53](https://github.com/GoreeCloud/contacts/pull/53).
 - **Fixed: an address book with many photos did not open.** Both clients now read it in parts, and contacts that did not change are not sent again. [49](https://github.com/GoreeCloud/contacts/pull/49) for the web, [50](https://github.com/GoreeCloud/contacts/pull/50) for Android.
 - **Safer moves between Radicale and GoreeCloud DAV.** The original goes to Trash only when every line of the copy arrived, also lines of other apps that Contacts does not show. [48](https://github.com/GoreeCloud/contacts/pull/48).
 - The six documents that every GoreeCloud repository keeps.
@@ -38,6 +40,7 @@ Contacts is a development preview. Nothing here is a production release. Dates a
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 0.1.28 | January 1, 2027 | The new app icon with a themed version, and large address books are read in parts. [50](https://github.com/GoreeCloud/contacts/pull/50), [53](https://github.com/GoreeCloud/contacts/pull/53) |
 | 0.1.27 | December 1, 2026 | Groups can be recovered from an encrypted backup. [24](https://github.com/GoreeCloud/contacts/pull/24) |
 | 0.1.26 | December 1, 2026 | Missing contacts can be recovered from an encrypted backup. [23](https://github.com/GoreeCloud/contacts/pull/23) |
 | 0.1.25 | December 1, 2026 | Encrypted backup of an address book. [22](https://github.com/GoreeCloud/contacts/pull/22) |
