@@ -3,7 +3,7 @@
 **Internal document revision:** rev.1  
 **Last edited:** 2027-01-02T00:31:02+00:00
 
-Contacts is a development preview. Nothing here is a production release. Dates are in UTC and are the days on which a change was merged, except where a change says that it is not merged.
+Contacts is a development preview. Nothing here is a production release. Dates are in UTC and are the days on which a change was merged.
 
 ## Not released
 
