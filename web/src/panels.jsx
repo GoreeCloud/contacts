@@ -9,6 +9,7 @@ import {MANAGE_LIMIT,manageEligible,availableActions} from "./bulk-manage.js";
 import {eligibleGroup,groupActions} from "./group-membership.js";
 import {withinRecoveryLimits} from "./backup-recovery.js";
 import {bookOf} from "./book.js";
+import {Strip} from "./strip.jsx";
 
 // Everything in the card, as plain text. A preview or a card in Trash offers no links.
 function Contents({card,note}){
@@ -83,9 +84,10 @@ export function RecoveryPanel({bookName,disabled,onPreview,onRestore,onGroup}){
  {review.groupPlans.length>0&&<><h3>Groups</h3>{missing>0&&review.groupPlans.some(g=>!g.ready&&g.status!=="Already here")&&<p className="quiet">Restore the missing people first. Then open this backup again to bring back their groups.</p>}<ul className="people">{review.groupPlans.map(plan=><li key={plan.group.uid}><Avatar card={plan.group}/><div><strong>{plan.group.name}</strong><small>{plan.ready?plan.members.length?plan.members.map(c=>c.name).join(", "):"Nobody in it":plan.status}</small></div>{plan.ready&&<button type="button" aria-label={"Restore group: "+plan.group.name} disabled={disabled} onClick={()=>{clear();onGroup(plan)}}>Restore</button>}</li>)}</ul></>}</>}
  </div>;
 }
-export function About(){
+export function About({newer,onNewer}){
  const repo="https://github.com/GoreeCloud/contacts",out={target:"_blank",rel:"noopener noreferrer"};
- return <section><div className="about"><img src="/assets/contacts-icon.svg" alt="" width="56" height="56"/><div><strong>GoreeCloud Contacts 0.1.29</strong><p>Development preview · Web</p></div></div>
+ return <section><div className="about"><img src="/assets/contacts-icon.svg" alt="" width="56" height="56"/><div><strong>GoreeCloud Contacts 0.1.30</strong><p>Development preview · Web</p></div></div>
+  {newer&&<Strip icon="sparkle" title="A new version is ready" text="It starts by itself the next time you open Contacts. If you start it now, you sign in again to sync."><button type="button" onClick={onNewer}>Start it now</button></Strip>}
   <ul className="links"><li><a href={repo+"/blob/main/README.md"} {...out}>Help and features<Icon name="external"/></a></li><li><a href={repo+"/issues/new"} {...out}>Report a problem or ask for a feature<Icon name="external"/></a></li><li><a href={repo} {...out}>Source code<Icon name="external"/></a></li><li><a href={repo+"/blob/main/LICENSE"} {...out}>License<Icon name="external"/></a></li><li><a href="/assets/keyline-LICENSE.txt" {...out}>Keyline Icons license<Icon name="external"/></a></li></ul>
   <p className="quiet">These links open GitHub, except the last. Reports there are public, so leave out names, numbers and addresses.</p></section>;
 }

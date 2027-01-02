@@ -74,15 +74,14 @@ function DateField({label,value,onChange}){
  return <label>{label}<input type={full?"date":"text"} max={full?"9999-12-31":undefined} value={value} onChange={e=>onChange(e.target.value)}/></label>;
 }
 
-export function Editor({draft,edit,contacts,cards,books,busy,conflict,where,share,shareProps,heading,change,onSubmit,onCancel,onCheck,onLoadLatest,onPhoto,onTransfer,onRemove}){
+export function Editor({draft,edit,contacts,cards,books,busy,where,share,shareProps,heading,change,onSubmit,onCancel,onPhoto,onTransfer,onRemove}){
  const detail=(field,index,next)=>change(field,draft[field].map((v,i)=>i===index?next:v));
  const remove=(field,index)=>change(field,draft[field].filter((_,i)=>i!==index));
  const pristine=edit&&JSON.stringify(draft)===JSON.stringify(edit),what=draft.group?"group":"contact";
  return <form className="panel editor" onSubmit={e=>{e.preventDefault();onSubmit();}}>
-  <TaskBar title={(edit?"Edit ":"Create ")+what} heading={heading}><button type="button" disabled={busy} onClick={onCancel}>Cancel</button><button className="save" disabled={busy||!!conflict||where.missing}>Save</button></TaskBar>
+  <TaskBar title={(edit?"Edit ":"Create ")+what} heading={heading}><button type="button" disabled={busy} onClick={onCancel}>Cancel</button><button className="save" disabled={busy||where.missing}>Save</button></TaskBar>
   <div className="cover"><label className="big-field">Name<input required value={draft.name} onChange={e=>change("name",e.target.value)} maxLength={300} autoComplete="off" placeholder={draft.group?"New group":"New contact"}/></label>{!draft.group&&<PhotoEditor card={draft} busy={busy} onSelect={onPhoto} onRemove={()=>change("photoEdit","")}/>}</div>
   <div className="sheet">{where.choice}
-  {conflict&&<section className="warning" role="alert"><h3>Contact changed elsewhere</h3><p>Your draft is retained. Saving is blocked until you explicitly load the current server version.</p>{conflict.checked&&<p>{conflict.latest?"Server name: "+conflict.latest.name:"The original contact is missing or no longer editable."}</p>}<div className="row"><button type="button" disabled={busy} onClick={onCheck}>Check server version</button>{conflict.latest&&<button type="button" disabled={busy} onClick={onLoadLatest}>Discard draft and load server version</button>}</div></section>}
   {draft.group?<MemberPicker contacts={contacts} members={draft.members} busy={busy} onChange={v=>change("members",v)}/>:<>
    <NameEditor card={draft} busy={busy} onChange={v=>change("nameEdit",v)} onDisplay={v=>change("name",v)}/><div className="parts">
    <LabeledEditor card={draft} kind="TEL" busy={busy} onChange={v=>change("phoneEdits",v)}/>
@@ -99,7 +98,7 @@ export function Editor({draft,edit,contacts,cards,books,busy,conflict,where,shar
     <Switch label="Favorite contact" checked={draft.favorite} onChange={e=>change("favorite",e.target.checked)}/><Switch label="Archive contact" help="Hides this person from the list. You find them under Archived. Other contacts apps may still show them." checked={draft.archived} onChange={e=>change("archived",e.target.checked)}/></Part></div>
   </>}
   {eligible(edit)&&pristine&&<TransferPanel key={edit.href} source={edit} cards={cards} books={books} busy={busy} onApply={onTransfer}/>}
-  {edit&&!edit.group&&!conflict&&<ShareFields card={edit} share={share} busy={busy} {...shareProps}/>}
-  {edit&&!conflict&&<div className="last"><button type="button" className="danger" disabled={busy} onClick={onRemove}><Icon name="trash"/>{edit.group?"Delete permanently":"Move to Trash"}</button></div>}</div>
+  {edit&&!edit.group&&<ShareFields card={edit} share={share} busy={busy} {...shareProps}/>}
+  {edit&&<div className="last"><button type="button" className="danger" disabled={busy} onClick={onRemove}><Icon name="trash"/>{edit.group?"Delete permanently":"Move to Trash"}</button></div>}</div>
  </form>;
 }

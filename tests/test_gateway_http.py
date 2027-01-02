@@ -2,6 +2,7 @@ import base64
 import http.client
 import json
 import threading
+import tempfile
 import unittest
 from unittest.mock import patch, Mock
 import os
@@ -74,6 +75,22 @@ class HttpGateway(unittest.TestCase):
             self.assertEqual(self.req("HEAD", "/favicon.ico")[0], 200)
             for path in ("/favicon.ico/", "/favicon.ico?x=1", "/other.ico", "/a/favicon.ico", "/../favicon.ico", "/favicon.icon"):
                 self.assertEqual(self.req("GET", path)[0], 404, path)
+        self.factory.assert_not_called()
+
+    def test_the_app_can_be_kept_for_offline(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "assets").mkdir()
+            (root / "sw.js").write_text("// worker")
+            (root / "assets/contacts.webmanifest").write_text("{}")
+            (root / "other.js").write_text("// no")
+            with patch("server.serve.ROOT", root):
+                for path, kind in (("/sw.js", "text/javascript"), ("/assets/contacts.webmanifest", "application/manifest+json")):
+                    status, headers, _ = self.req("GET", path, extra={"Authorization": ""})
+                    headers = {k.lower(): v for k, v in headers.items()}
+                    self.assertEqual((status, headers["content-type"], headers["cache-control"]), (200, kind, "no-store"))
+                for path in ("/other.js", "/sw.js?x=1", "/assets/sw.js", "/a/sw.js", "/sw.js/"):
+                    self.assertEqual(self.req("GET", path)[0], 404, path)
         self.factory.assert_not_called()
 
     def test_reject_wrong_scope_methods_and_csrf(self):

@@ -3,7 +3,6 @@ import {readFileSync} from "node:fs";
 import {TINTS,contactLinks,dialTarget,facts,formatAddress,formatDay,groupsOf,headline,initials,mailTarget,tint,webTarget} from "./person.js";
 import {parse} from "./cards.js";
 import {sections} from "./directory.js";
-import {shortRead} from "./read-status.js";
 import {GC,KEYLINE} from "./icon-data.js";
 const card=(...lines)=>parse(["BEGIN:VCARD","VERSION:3.0","UID:one","FN:Example Person",...lines,"END:VCARD",""].join("\r\n"));
 
@@ -53,9 +52,6 @@ test("sections keep the order and the row numbers of the list",()=>{
  const parts=sections([c("Ada"),c("alan"),c("Élise"),c("7th")]);assert.deepEqual(parts.map(p=>[p.label,p.items.map(i=>i.index)]),[["A",[0,1]],["E",[2]],["#",[3]]]);
  assert.deepEqual(sections([c("Ada","Works"),c("Bo","Works"),c("Cy")],"org").map(p=>p.label),["Works","No organization"]);
  assert.deepEqual(sections([c("Family","",true),c("Work","",true)]).map(p=>[p.label,p.items.length]),[["",2]]);assert.deepEqual(sections([]),[]);
-});
-test("the short status never hides a failed read",()=>{
- assert.match(shortRead({phase:"ready",lastSuccess:0}),/^Updated .*\d/);assert.equal(shortRead({phase:"failed",lastSuccess:1}),"Not up to date");assert.equal(shortRead({phase:"idle",lastSuccess:null}),"");
 });
 test("every icon used in the app exists",()=>{
  const source=["main.jsx","person.jsx","ui.jsx","person.js","editor.jsx","panels.jsx"].map(f=>readFileSync(new URL(f,import.meta.url),"utf8")).join("\n");

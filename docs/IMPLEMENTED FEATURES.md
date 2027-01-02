@@ -1,11 +1,11 @@
 # GoreeCloud Contacts — What works
 
-**Internal document revision:** rev.3  
-**Last edited:** 2027-01-02T12:36:54+00:00
+**Internal document revision:** rev.4  
+**Last edited:** 2027-01-02T13:17:32+00:00
 
 Every feature is described in full in the [README](../README.md#implemented), and how each was tested is in [VALIDATION.md](VALIDATION.md). This page says what works where, and what was not tested.
 
-**State:** development preview, Android 0.1.29. No production release. Tests use invented people only.
+**State:** development preview, web app 0.1.30, Android 0.1.29. No production release. Tests use invented people only.
 
 | | Web app | Android |
 | --- | --- | --- |
@@ -19,8 +19,10 @@ Every feature is described in full in the [README](../README.md#implemented), an
 | Large address books read in parts | Yes | Yes |
 | All address books of one GoreeCloud DAV in one list | Yes | One address book at a time |
 | Design approved on December 25, 2026 | The web app has its own | Not built yet |
-| Works without a connection | No | No. An encrypted offline list is open in [25](https://github.com/GoreeCloud/contacts/pull/25) |
-| Can be installed as an app | No, not yet a PWA | Yes |
+| Works without a connection: look up, add, change, delete | Yes | No. It is next |
+| Works without an account | Yes, on that device only | No |
+| Syncs by itself, and puts changes from two devices together | Yes | No. It refuses a change that is out of date |
+| Can be installed as an app | Yes, as a PWA | Yes |
 
 ## Platforms
 
@@ -34,6 +36,9 @@ Every feature is described in full in the [README](../README.md#implemented), an
 
 ## Known limits
 
+- The web app asks for the device password again after it was closed, until signing in with GoreeCloud Identity is built. The list opens without it.
+- In a browser the key lies beside the contacts. It protects single files, not a copied browser profile or an unlocked device.
+- A browser may delete what it keeps when it runs out of room or when a person clears its data. With an account everything that was sent is still in DAV.
 - Not tested: a screen reader, larger text, a slow network, and real people's data.
 - Signing in to DAV takes a device password. Signing in with GoreeCloud Identity is not built.
 - A photo inside a vCard 4 contact can be removed, but not replaced or imported.

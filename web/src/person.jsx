@@ -3,6 +3,7 @@ import React,{useState as S,useEffect,useRef} from "react";
 import {Avatar,Icon,IconButton,Menu} from "./ui.jsx";
 import {contactLinks,facts,headline} from "./person.js";
 import {bookOf,groupsWith} from "./book.js";
+import {Strip} from "./strip.jsx";
 
 export function ShareFields({card,share,busy,onStart,onChange,onSave,onCancel}){
  return <fieldset className="share"><legend>Share saved contact</legend>{!share?<button type="button" disabled={busy} onClick={onStart}>Prepare contact share</button>:<><p>The file always has the name, {card.name}. Choose what else goes in. Notes, addresses, dates and groups are never included. Anyone who gets the file can read it.</p>{[["email","Include email addresses"],["phone","Include phone numbers"],["org","Include organization"]].map(([field,label])=><label className="check" key={field}><input type="checkbox" checked={share[field]} onChange={e=>onChange({...share,[field]:e.target.checked})}/>{label}{share[field]&&<small>{Array.isArray(card[field])?card[field].join(", "):card[field]||"(empty)"}</small>}</label>)}<button type="button" disabled={busy} onClick={onSave}>Export selected fields</button><button type="button" disabled={busy} onClick={onCancel}>Cancel sharing</button></>}</fieldset>;
@@ -15,7 +16,7 @@ function CopyButton({value,what}){
  return <span className="copy"><span aria-live="polite" className="copied">{state}</span><IconButton icon={state==="Copied"?"check":"copy"} label={"Copy "+what} onClick={copy}/></span>;
 }
 
-export function PersonView({card,cards,groups,busy,frozen,showPhotos,share,heading,note,onBack,onEdit,onFavorite,onArchive,onTrash,onOpen,onGroup,shareProps}){
+export function PersonView({card,cards,groups,busy,frozen,showPhotos,share,heading,note,state,onBack,onEdit,onFavorite,onArchive,onTrash,onOpen,onGroup,shareProps}){
  const links=card.group?{}:contactLinks(card),rows=card.group?[]:facts(card),memberships=card.group?[]:groupsWith(card,groups);
  const members=card.group?cards.filter(c=>!c.group&&!c.trashed&&c.uid&&bookOf(c)===bookOf(card)&&card.members.includes(c.uid)).sort((a,b)=>a.name.localeCompare(b.name)):[];
  const missing=card.group?card.members.length-members.length:0,about=card.group?members.length+(members.length===1?" person":" people"):headline(card);
@@ -33,7 +34,7 @@ export function PersonView({card,cards,groups,busy,frozen,showPhotos,share,headi
    {links.email&&<a href={"mailto:"+links.email}><span><Icon name="mail"/></span>Email</a>}
    <button type="button" disabled={busy} aria-expanded={!!share} onClick={share?shareProps.onCancel:shareProps.onStart}><span><Icon name="share"/></span>Share</button>
   </div>}</header>
-  <div className="sheet">{note&&<p className="quiet standing">{note}</p>}
+  <div className="sheet">{state&&<Strip {...state}/>}{note&&<p className="quiet standing">{note}</p>}
   {share&&!card.group&&<ShareFields card={card} share={share} busy={busy} {...shareProps}/>}
   {rows.length>0&&<ul className="facts">{rows.map((r,i)=><li key={i}><Icon name={r.icon}/><div>{r.href?<a href={r.href} {...(r.external?{target:"_blank",rel:"noopener noreferrer"}:{})}>{r.shown}</a>:<strong>{r.shown}</strong>}<small>{r.label}</small></div><CopyButton value={r.value} what={r.copy+" "+r.value}/></li>)}</ul>}
   {!card.group&&!rows.length&&<p className="nothing">No phone number, email or other details yet.</p>}

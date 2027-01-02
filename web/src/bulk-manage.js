@@ -13,10 +13,4 @@ export function managePlan(selected,fresh,action){
    return {old,next:{...old,[field]:value},changed:!!old[field]!==value};
  });
 }
-export async function executeManage(plan,write){
- const pending=plan.filter(c=>c.changed),skipped=plan.length-pending.length;
- let changed=0;
- for(const item of pending){try{await write(item);}catch{return {changed,skipped,unconfirmed:1,notAttempted:pending.length-changed-1};}changed++;}
- return {changed,skipped,unconfirmed:0,notAttempted:0};
-}
-export const manageSummary=r=>outcome(r.changed+" changed",r.skipped&&r.skipped+" already set",r.unconfirmed,"changed",r.notAttempted);
+export const manageSummary=r=>outcome(r.changed+" changed",r.skipped&&r.skipped+" already set");

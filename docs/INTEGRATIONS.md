@@ -1,7 +1,7 @@
 # GoreeCloud Contacts — Integrations
 
-**Internal document revision:** rev.2  
-**Last edited:** 2027-01-02T12:36:54+00:00
+**Internal document revision:** rev.3  
+**Last edited:** 2027-01-02T13:17:32+00:00
 
 | System | What for | State |
 | --- | --- | --- |
@@ -16,8 +16,9 @@
 
 ## Boundaries
 
-- The web app's server talks only to the one or two contacts servers that its owner sets. It stores no contacts and no passwords, and keeps no names in its logs.
-- Each password goes only to its own server. A redirect is refused.
+- The web app's server talks only to the one GoreeCloud DAV that its owner sets. It stores no contacts and no passwords, and keeps no names in its logs.
+- The password goes only to that DAV and is never kept. A redirect is refused.
+- Contacts are kept on the device of the person who uses it, and nowhere else but in DAV.
 - Contacts uses no analytics, no outside images and no other company's service.
 - Versions before 0.1.29 wrote two lines: `X-GOREECLOUD-LINK` for the same person on two servers, and `X-GOREECLOUD-APART` for two people who only look alike. Contacts no longer uses them and keeps them like every line that it does not know.
 

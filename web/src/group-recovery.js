@@ -38,9 +38,3 @@ export function verifyGroup(plan,fresh){
  if(!plan.ready||!latest.ready||latest.group.raw!==plan.group.raw||identity(latest.members)!==identity(plan.members))throw Error("Contact changed elsewhere. Reopen backup and review group members.");
  return latest.group;
 }
-export function groupConfirmed(group,latest){
- const matches=latest.filter(c=>c.uid===group.uid),g=matches[0];
- if(matches.length!==1)return false;
- let validated;try{validated=parseGroup(g.raw);}catch{return false;}
- return g.group&&g.name===validated.name&&JSON.stringify(g.members)===JSON.stringify(validated.members)&&validated.uid===group.uid&&validated.name===group.name&&validated.members.length===group.members.length&&JSON.stringify([...validated.members].sort())===JSON.stringify([...group.members].sort());
-}

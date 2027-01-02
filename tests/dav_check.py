@@ -214,6 +214,10 @@ def main():
             assert told.returncode == 0, told.stderr.decode()[-2000:]
             print(f"ok: {len(sent)} notations of phones and other apps come back complete after a change")
 
+            two = subprocess.run(["node", str(HERE / "tests/devices.mjs")], cwd=HERE, input=json.dumps({"base": f"http://localhost:{port}", "origin": origin, "password": device}).encode(), capture_output=True)
+            assert two.returncode == 0, two.stderr.decode()[-2500:].replace(device, "***")
+            print("ok: two devices change people offline and agree afterwards, one question where both changed the same detail, and nothing is lost")
+
             put("/owen/school/x.vcf", card("x", "Not Allowed"), want=403)
             put("/owen/anna~club/x.vcf", card("x", "Not Allowed"), want=403)
             ask("MKCOL", "/owen/made-here/", NEW_BOOK, want=403, Content_Type="application/xml")
