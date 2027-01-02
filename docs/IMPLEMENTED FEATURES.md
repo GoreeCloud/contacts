@@ -1,11 +1,11 @@
 # GoreeCloud Contacts — What works
 
-**Internal document revision:** rev.2  
-**Last edited:** 2027-01-02T02:27:12+00:00
+**Internal document revision:** rev.3  
+**Last edited:** 2027-01-02T12:36:54+00:00
 
 Every feature is described in full in the [README](../README.md#implemented), and how each was tested is in [VALIDATION.md](VALIDATION.md). This page says what works where, and what was not tested.
 
-**State:** development preview, Android 0.1.28. No production release. Tests use invented people only.
+**State:** development preview, Android 0.1.29. No production release. Tests use invented people only.
 
 | | Web app | Android |
 | --- | --- | --- |
@@ -17,8 +17,7 @@ Every feature is described in full in the [README](../README.md#implemented), an
 | Encrypted backup, and recovery of what is missing | Yes | Yes |
 | Possible duplicates: shown, never merged by themselves | Yes | Yes |
 | Large address books read in parts | Yes | Yes |
-| Radicale and GoreeCloud DAV side by side | Yes | No, one server |
-| Linking, comparing, copying and moving between two places | Yes | No |
+| All address books of one GoreeCloud DAV in one list | Yes | One address book at a time |
 | Design approved on December 25, 2026 | The web app has its own | Not built yet |
 | Works without a connection | No | No. An encrypted offline list is open in [25](https://github.com/GoreeCloud/contacts/pull/25) |
 | Can be installed as an app | No, not yet a PWA | Yes |

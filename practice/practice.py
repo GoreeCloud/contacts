@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A practice copy of Contacts on this computer, with invented people and its own throwaway Radicale.
+"""A practice copy of Contacts on this computer, with invented people and a small test server in place of GoreeCloud DAV.
 
     python3 practice/practice.py start     sets it up, or starts it again after a restart of the computer
     python3 practice/practice.py status    shows whether it runs and how to sign in
@@ -7,7 +7,8 @@
     python3 practice/practice.py stop      stops it and keeps what you changed
     python3 practice/practice.py remove    removes it with everything in it
 
-It never contacts another Radicale, changes no network setting, and doesn't start by itself.
+The test server is Radicale, the open-source engine that GoreeCloud DAV is built on. Only this practice copy and nothing in Contacts uses it.
+It never contacts a real DAV, changes no network setting, and doesn't start by itself.
 """
 import argparse, base64, getpass, http.client, json, os, secrets, shutil, socket, subprocess, sys
 from pathlib import Path
@@ -70,7 +71,7 @@ def ready(port):
     if run("docker", "info", check=False).returncode:
         raise Stop("Docker isn't running, or you may not use it.")
     if not shutil.which("openssl"):
-        raise Stop("openssl is needed to encrypt the connection between Contacts and its Radicale.")
+        raise Stop("openssl is needed to encrypt the connection between Contacts and its test server.")
     if any(parts().values()):
         raise Stop("Parts of an earlier practice copy are still here. Run remove first.")
     with socket.socket() as s:

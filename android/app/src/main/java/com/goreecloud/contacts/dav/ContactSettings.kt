@@ -28,7 +28,7 @@ object ContactPreferences{
     }
 }
 @Composable internal fun SettingsScreen(settings:ContactSettings,onSettings:(ContactSettings)->Unit,blockCapture:Boolean,onCapture:(Boolean)->Unit,
-    username:String,serverOrigin:String,bookName:String,bookAvailable:Boolean,busy:Boolean,readStatus:String,autoRefresh:Boolean,onAutoRefresh:(Boolean)->Unit,onBack:()->Unit,onRefresh:()->Unit,onCreateBook:()->Unit,
+    username:String,serverOrigin:String,bookName:String,bookAvailable:Boolean,busy:Boolean,readStatus:String,autoRefresh:Boolean,onAutoRefresh:(Boolean)->Unit,onBack:()->Unit,onRefresh:()->Unit,
     onImport:()->Unit,onBulk:()->Unit,onExport:()->Unit,onBackup:()->Unit,onRecover:()->Unit,onDuplicates:()->Unit,onTrash:()->Unit,onSignOut:()->Unit){
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -43,7 +43,6 @@ object ContactPreferences{
                 SettingInfo("Directory read status",readStatus)
                 SettingToggle("Automatic directory refresh","Every 60 seconds while viewing an idle directory; pauses on errors. This session only.",autoRefresh,!busy,onAutoRefresh)
                 SettingAction("Refresh address books","Read the latest server data",R.drawable.gc_sync,!busy,onRefresh)
-                SettingAction("Create address book","Add a new collection",R.drawable.gc_plus,!busy,onCreateBook)
             }
             SettingGroup("Appearance and directory"){
                 SettingChoice("Theme",settings.theme,listOf("system" to "Follow system","light" to "Light","dark" to "Dark"),!busy){onSettings(settings.copy(theme=it))}
@@ -71,12 +70,12 @@ object ContactPreferences{
             }
             SettingGroup("About"){
                 SettingInfo("GoreeCloud Contacts",BuildConfig.VERSION_NAME+" · Build "+BuildConfig.VERSION_CODE+" · Development preview")
-                SettingInfo("Storage","Radicale · CardDAV")
+                SettingInfo("Storage","GoreeCloud DAV")
                 SettingInfo("Privacy","No analytics or automatic device-contact uploads")
             }
             var confirm by remember{mutableStateOf(false)}
             OutlinedButton(onClick={confirm=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Sign out")}
-            if(confirm)Text("Sign out from this session? Your contacts remain in Radicale.",style=MaterialTheme.typography.bodyMedium)
+            if(confirm)Text("Sign out from this session? Your contacts remain in GoreeCloud DAV.",style=MaterialTheme.typography.bodyMedium)
             if(confirm)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Button(onClick={confirm=false;onSignOut()},enabled=!busy){Text("Confirm sign out")}
                 TextButton(onClick={confirm=false}){Text("Cancel")}

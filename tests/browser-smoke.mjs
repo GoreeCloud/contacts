@@ -76,23 +76,23 @@ try{
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  // A wrong server is refused before anything is sent on, says so in plain words, and keeps what was typed except the password.
- await input('Server','http://carddav.example');await input('Username','fixture');await input('Password','fixture-only');await click('Sign in');await wait(has('Enter the address of your CardDAV server'));
+ await input('DAV address','http://carddav.example');await input('Username','fixture');await input('Device password','fixture-only');await click('Sign in');await wait(has('Enter the address of your GoreeCloud DAV'));
  assert.deepEqual(await js('["server","username","password"].map(n=>document.querySelector("[name="+n+"]").value)'),['http://carddav.example','fixture','fixture-only']);
- await input('Server','other.example');await click('Sign in');await wait(has('check that the server address is the one this web app is set up for'));assert.equal(await js('document.querySelector("[name=password]").value'),'');
+ await input('DAV address','other.example');await click('Sign in');await wait(has('check that the server address is the one this web app is set up for'));assert.equal(await js('document.querySelector("[name=password]").value'),'');
  // When the gateway names its server, nobody types it. A lost connection is told in plain words.
- namesServer=true;await cdp('Page.reload');await wait(has('passes it on to carddav.example'));assert.equal(await js('document.querySelectorAll(".login input").length'),2);
+ namesServer=true;await cdp('Page.reload');await wait(has('goes only to carddav.example'));assert.equal(await js('document.querySelectorAll(".login input").length'),2);
  await cdp('Network.enable');await cdp('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
- await input('Username','fixture');await input('Password','fixture-only');await click('Sign in');await wait(has("Can't reach Contacts. Check your connection and try again."));
+ await input('Username','fixture');await input('Device password','fixture-only');await click('Sign in');await wait(has("Can't reach Contacts. Check your connection and try again."));
  await cdp('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
- await input('Password','fixture-only');await click('Sign in');await wait(has('No matching entries.'));
+ await input('Device password','fixture-only');await click('Sign in');await wait(has('No matching entries.'));
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:false});
  assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'));
  await click('New contact');await wait(has('Create contact'));assert.ok(await js('getComputedStyle(document.querySelector(".list-pane")).display==="none"&&getComputedStyle(document.querySelector(".bar")).display==="none"&&document.documentElement.scrollWidth<=innerWidth'));
  await click('Cancel');await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await click('New contact');await input('Name','Synthetic Contact');await input('Email addresses','fixture@example.invalid');await click('Save');await wait(has('Synthetic Contact'));assert.equal(cards.size,1);
- await wait(has('Last updated:'));failReport=true;await click('Refresh');await wait(has('Your contacts server is not answering'));assert.ok(await js(has('You see it as it was at')));await view('Synthetic Contact');await wait(has('You can change this again when it does.'));assert.deepEqual(await js('["Edit","Add to favorites","New contact"].map(l=>[...document.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")===l).disabled)'),[true,true,true]);assert.equal(cards.size,1);failReport=false;await click('Refresh');await wait(has('Synthetic Contact'));await wait(has('Last updated:'));
- duplicateReport=true;await click('Refresh');await wait(has("Your contacts server couldn't be read"));assert.ok(await js('document.querySelector("[aria-label=\'New contact\']").disabled'));assert.equal(cards.size,1);duplicateReport=false;await click('Refresh');await wait(has('Synthetic Contact'));
+ await wait(has('Last updated:'));failReport=true;await click('Refresh');await wait(has('GoreeCloud DAV is not answering'));assert.ok(await js(has('You see it as it was at')));await view('Synthetic Contact');await wait(has('You can change this again when it does.'));assert.deepEqual(await js('["Edit","Add to favorites","New contact"].map(l=>[...document.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")===l).disabled)'),[true,true,true]);assert.equal(cards.size,1);failReport=false;await click('Refresh');await wait(has('Synthetic Contact'));await wait(has('Last updated:'));
+ duplicateReport=true;await click('Refresh');await wait(has("GoreeCloud DAV couldn't be read"));assert.ok(await js('document.querySelector("[aria-label=\'New contact\']").disabled'));assert.equal(cards.size,1);duplicateReport=false;await click('Refresh');await wait(has('Synthetic Contact'));
  await click('New group');await input('Name','Synthetic Group');await js('document.querySelector("input[type=checkbox]").click()');await click('Save');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');assert.equal(cards.size,2);
  const group=[...cards.values()].find(c=>c.raw.includes('X-ADDRESSBOOKSERVER-KIND:group'));assert.match(group.raw,/X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:/);
  await click('Groups');await view('Synthetic Group');await wait(has('Synthetic Contact'));
@@ -354,7 +354,7 @@ try{
  assert.equal(await js('[...document.querySelectorAll("label")].find(l=>l.textContent==="Birthday").querySelector("input").type'),'date');await click('Cancel');
  await view('New Batch');await click('Move to Trash');await wait('!document.querySelector(".person")&&!document.querySelector("[role=status]")');await click('Trash');await view('New Batch');await wait(has('In Trash'));
  assert.equal(await js('document.querySelectorAll(".editor a").length'),0);assert.ok(await js(has('+1 (205) 555-0142')));await fits('Trash');await click('Restore from Trash');await wait('!document.querySelector(".editor")&&!document.querySelector("[role=status]")');
- for(const page of ['Where contacts are kept','Look','Same person twice','Backup and files','Privacy','AI','Help and problem reports']){await settings(page);await fits('settings: '+page);}assert.deepEqual(await js('[...document.querySelectorAll(".links a")].map(a=>[a.target,a.rel]).filter(([t,r])=>t!=="_blank"||r!=="noopener noreferrer")'),[]);await click('Everyone');
+ for(const page of ['GoreeCloud DAV','Look','Possible duplicates','Backup and files','Privacy','AI','Help and problem reports']){await settings(page);await fits('settings: '+page);}assert.deepEqual(await js('[...document.querySelectorAll(".links a")].map(a=>[a.target,a.rel]).filter(([t,r])=>t!=="_blank"||r!=="noopener noreferrer")'),[]);await click('Everyone');
  await click('Manage contacts');await fits('managing');await click('Cancel management');
  // Another app's file name, with a space, "@" and an accent and no ending, opens, saves and deletes like any other.
  const odd='/fixture/book/Zo%C3%AB%20Odd%40home';cards.set(odd,{raw:'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:odd-name\r\nFN:Zoë Odd\r\nEND:VCARD\r\n',tag:'"odd"'});
@@ -380,7 +380,7 @@ try{
  // Hidden documents must not initiate a read even when it is due.
  await js('Object.defineProperty(document,"visibilityState",{configurable:true,value:"hidden"})');await tick();await pause(100);assert.equal(reports,duringEdit);
  await js('delete document.visibilityState');
- failReport=true;await tick();await wait(has('Your contacts server is not answering'));await wait('window.fixtureTimers.size===0');assert.equal(reports,duringEdit+1);
+ failReport=true;await tick();await wait(has('GoreeCloud DAV is not answering'));await wait('window.fixtureTimers.size===0');assert.equal(reports,duringEdit+1);
  await tick();await pause(100);assert.equal(reports,duringEdit+1);
  failReport=false;await click('Refresh');await wait(has('Last updated:'));await wait('window.fixtureTimers.size===1');
  await click('Settings');await toggle('Keep the list up to date');await click('Everyone');await wait('window.fixtureTimers.size===0');

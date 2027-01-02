@@ -24,14 +24,14 @@ jobs:
           set -euo pipefail
           browser=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
           CHROMIUM_BIN="$browser" node tests/browser-smoke.mjs
-          CHROMIUM_BIN="$browser" node tests/two-places-smoke.mjs
+          CHROMIUM_BIN="$browser" node tests/dav-smoke.mjs
   practice:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Start, check and remove the practice copy
         run: python3 tests/practice_check.py
-  two-servers:
+  dav:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -43,8 +43,8 @@ jobs:
           git -C "$RUNNER_TEMP/dav" fetch --quiet --depth 1 https://github.com/GoreeCloud/dav c5e98e5cf0acd97db9b84f9bf71b2adb4d96f75b
           git -C "$RUNNER_TEMP/dav" checkout --quiet FETCH_HEAD
           "$RUNNER_TEMP/dav/ci/setup.sh" "$RUNNER_TEMP/dav-tools"
-      - name: Work with a throwaway Radicale and DAV at the same time
-        run: mkdir -p web/dist && DAV_SOURCE="$RUNNER_TEMP/dav" DAV_PYTHON="$RUNNER_TEMP/dav-tools/test/bin/python" python3 -u tests/two_servers_check.py
+      - name: Work with a throwaway DAV
+        run: mkdir -p web/dist && DAV_SOURCE="$RUNNER_TEMP/dav" DAV_PYTHON="$RUNNER_TEMP/dav-tools/test/bin/python" python3 -u tests/dav_check.py
   android:
     runs-on: ubuntu-24.04
     steps:

@@ -19,7 +19,7 @@ internal object CardDavOrigin {
         require(u!=null && u.scheme=="https" && !u.host.isNullOrEmpty() &&
             u.rawUserInfo==null && u.rawQuery==null && u.rawFragment==null &&
             (u.rawPath==""||u.rawPath=="/") && (u.port==-1||u.port in 1..65535)) {
-            "CardDAV server must be an HTTPS origin without a path or credentials."
+            "DAV address must be an HTTPS origin without a path or credentials."
         }
         return URI("https",null,u.host,u.port,null,null,null)
     }
@@ -63,13 +63,6 @@ class Dav(server:String,user:String,password:String) {
         return DavSnapshot.rows(doc.documentElement,gone,::path)
     }
     fun books()=xml("PROPFIND",root,"""<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>""").filter{prop(it.second,dav,"resourcetype")?.let{t->prop(t,carddav,"addressbook")}!=null}.map{Book(it.first,prop(it.second,dav,"displayname")?.textContent?:DavAddress.readableName(it.first))}.sortedWith(compareBy({it.name.lowercase()},{it.href}))
-    fun createBook(name:String):String {
-        require(name.isNotBlank()&&name.length<=120){"Enter an address book name."}
-        val p=root+UUID.randomUUID()+"/"
-        val n=name.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
-        req("MKCOL",p,"""<d:mkcol xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:set><d:prop><d:resourcetype><d:collection/><c:addressbook/></d:resourcetype><d:displayname>$n</d:displayname></d:prop></d:set></d:mkcol>""")
-        return p
-    }
     private val reader=BookReader(::xml)
     fun list(book:String):List<Card> = reader.list(book)
     private fun revision(old:Card,book:String){require(old.href.startsWith(book)&&old.etag.matches(Regex("\"[^\"\\r\\n]+\""))){"Missing safe revision."}}

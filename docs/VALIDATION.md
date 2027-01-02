@@ -326,3 +326,11 @@ The founder chose The card wheel and approved all of its versions on January 1, 
 - Drawn again at 512 pixels, Android's layers match the approved drawings exactly, and a round icon cuts nothing.
 - The mark for DAV is DAV's approved yellow version, checked by checksum. The founder chose it on January 1, 2027 from pictures of the real list, in light and dark, beside the white version, which got lost on a light page.
 - Not tested: a real launcher, a real phone, and fetching the icon with a password manager.
+
+## GoreeCloud DAV only (2027-01-02)
+
+- 90 web tests, 28 Python tests, and two tests in a real Chromium, one of them new: three address books of one DAV in one list, one of them read only, one hidden, saving in a chosen book, a group inside one book, a silent DAV, and eight widths.
+- With the real GoreeCloud DAV and invented people: 20 notations of phones and other apps come back complete, a change that is based on an old version is refused, a stopped DAV is named, and 306 people with 36 large photos arrive in parts.
+- The gateway refuses every server name but its own DAV, and does not start with the old setting `GC_CONTACTS_UPSTREAM`.
+- The five pictures in the README were taken again from the real app.
+- Not tested: a real phone signing in to DAV, other browsers, a screen reader, and real contacts.

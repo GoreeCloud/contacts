@@ -1,7 +1,7 @@
 # GoreeCloud Contacts — Changes
 
-**Internal document revision:** rev.4  
-**Last edited:** 2027-01-02T07:35:33+00:00
+**Internal document revision:** rev.5  
+**Last edited:** 2027-01-02T12:36:54+00:00
 
 Contacts is a development preview. Nothing here is a production release. Dates are in UTC and are the days on which a change was merged.
 
@@ -9,6 +9,7 @@ Contacts is a development preview. Nothing here is a production release. Dates a
 
 ### January 2027
 
+- **Contacts works with GoreeCloud DAV only.** Radicale is no longer supported, so the marks, linking, comparing and moving between two servers are gone. Contacts that were linked keep the line that says so, and no contact is changed. The server part reads its DAV from `GC_CONTACTS_DAV_UPSTREAM` alone and does not start with the old setting. New address books are made in DAV. Version 0.1.29.
 - **New app icon, The card wheel:** a card file on a desk, turned to one person. It is in the web app, in the browser tab, at `/favicon.ico` and on Android, where it also has a themed version.
 - **The mark for DAV shows DAV's current icon,** in yellow, instead of its earlier orange one. [53](https://github.com/GoreeCloud/contacts/pull/53).
 - **Fixed: an address book with many photos did not open.** Both clients now read it in parts, and contacts that did not change are not sent again. [49](https://github.com/GoreeCloud/contacts/pull/49) for the web, [50](https://github.com/GoreeCloud/contacts/pull/50) for Android.

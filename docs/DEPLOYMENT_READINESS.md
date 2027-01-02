@@ -3,9 +3,9 @@
 Candidate only; no production deployment or network changes.
 
 The approved public user-facing service target is proposed as
-`https://contacts.goreecloud.com`. Radicale remains at its existing HTTPS
-origin with its own native authentication and owner-only rights. Never change
-Radicale authentication or introduce an anonymous bypass to deploy Contacts.
+`https://contacts.goreecloud.com`. GoreeCloud DAV remains at its own HTTPS
+origin with its own device passwords and permissions. Never change its
+authentication or introduce an anonymous bypass to deploy Contacts.
 
 ## Qualified local gateway
 
@@ -41,13 +41,13 @@ upstream transport. They do not authenticate to production or change contacts.
    to host 127.0.0.1:8787 from that container or publish the backend port publicly.
    Validate a private network path and listener with no host port publication.
 3. Qualify reverse-proxy timeouts, connection/rate limits, brute-force behavior
-   with Radicale's authentication controls, TLS, origin policy, request-size
+   with GoreeCloud DAV's authentication controls, TLS, origin policy, request-size
    limits, security headers, browser no-cache behavior and privacy-preserving
    health checks. Current bounded Python development server needs additional
    production load, timeout, and recovery qualification.
 4. Review candidate Caddy route and DNS changes, preserve current configuration,
    validate syntax, stage isolated smoke tests and verify rollback. Never alter
-   the unrelated live Caddy or Radicale service as part of a source-only test.
+   the unrelated live Caddy, GoreeCloud DAV or Radicale service as part of a source-only test.
 5. Before public authenticated testing, obtain approval for the disposable
    synthetic account and collection, verify scope, use short-lived credentials
    privately, exercise both clients, confirm account isolation, and clean up

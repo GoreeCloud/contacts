@@ -1,13 +1,12 @@
 # GoreeCloud Contacts — Integrations
 
-**Internal document revision:** rev.1  
-**Last edited:** 2027-01-02T00:31:02+00:00
+**Internal document revision:** rev.2  
+**Last edited:** 2027-01-02T12:36:54+00:00
 
 | System | What for | State |
 | --- | --- | --- |
-| Radicale 3.9.4 | Keeps the contacts, over CardDAV | Works. Tested with the real server and invented people |
-| GoreeCloud DAV | Keeps contacts beside Radicale, or instead of it later | Works in the web app with a device password. DAV is still in development |
-| GoreeCloud Identity | Signing in to DAV | Not built. A record for it is proposed in [Identity 94](https://github.com/GoreeCloud/identity/pull/94) |
+| GoreeCloud DAV | Keeps the contacts, over CardDAV | Works with a device password. The web app is tested with the real program and invented people. DAV is still in development |
+| GoreeCloud Identity | Signing in to DAV | Not built in Contacts. Its record is in the source of Identity since [Identity 94](https://github.com/GoreeCloud/identity/pull/94), and not live |
 | GoreeCloud UI | Look, components and icons | In use: 1.1.0 on the web, the shared 1.3.0 library on Android, both pinned |
 | GoreeCloud Dialer | Shows who is calling, from the same address book | No direct connection. Both read the same server |
 | GoreeShield | Privacy choices | Its rules are followed, such as the choice about screenshots. No connection while running |
@@ -20,8 +19,8 @@
 - The web app's server talks only to the one or two contacts servers that its owner sets. It stores no contacts and no passwords, and keeps no names in its logs.
 - Each password goes only to its own server. A redirect is refused.
 - Contacts uses no analytics, no outside images and no other company's service.
-- Two lines mark contacts for every GoreeCloud app that reads them: `X-GOREECLOUD-LINK` for the same person in two places, and `X-GOREECLOUD-APART` for two people who only look alike. Other apps ignore them. Whether an iPhone keeps them is not tested.
+- Versions before 0.1.29 wrote two lines: `X-GOREECLOUD-LINK` for the same person on two servers, and `X-GOREECLOUD-APART` for two people who only look alike. Contacts no longer uses them and keeps them like every line that it does not know.
 
 ## Other CardDAV servers and apps
 
-The app follows the CardDAV standard, but only Radicale and GoreeCloud DAV were tested. Google, iCloud, Nextcloud, Exchange and contacts kept only on a phone are not supported.
+The app follows the CardDAV standard, but works with GoreeCloud DAV only since 0.1.29. Radicale and Google may come later as optional syncing. Google, iCloud, Nextcloud, Exchange and contacts kept only on a phone are not supported.
